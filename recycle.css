@@ -45,13 +45,30 @@ button {
   outline: 3px solid #7cc4a4;
   outline-offset: 2px;
 }
+html {
+  scroll-behavior: smooth;
+}
+/* ===== 화면 골격: 모바일 우선 (기본 = 가장 좁은 화면, 1열) ===== */
 #app {
-  max-width: 480px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    "header"
+    "main"
+    "footer";
+  grid-template-rows: auto 1fr auto;
+  width: 100%;
+  max-width: 40rem;
   margin: 0 auto;
   min-height: 100vh;
   padding-bottom: 88px;
 }
+#view {
+  grid-area: main;
+  min-width: 0;
+}
 .top {
+  grid-area: header;
   position: sticky;
   top: 0;
   z-index: 20;
@@ -642,6 +659,9 @@ h1 {
   font-size: 14px;
 }
 /* map */
+#nmap {
+  height: 300px;
+}
 .plot {
   width: 100%;
   background: #dde9e2;
@@ -712,7 +732,7 @@ h1 {
   left: 50%;
   transform: translateX(-50%);
   width: 100%;
-  max-width: 480px;
+  max-width: 40rem;
   display: flex;
   background: var(--paper);
   border-top: 1px solid var(--line);
@@ -745,6 +765,7 @@ h1 {
   stroke-linejoin: round;
 }
 footer.foot {
+  grid-area: footer;
   margin: 28px 16px 0;
   padding: 16px 0 4px;
   border-top: 1px solid var(--line);
@@ -826,4 +847,235 @@ footer.foot p + p {
   text-decoration: underline;
   padding: 8px;
   font-size: 14px;
+}
+
+/* ===== 맨 위로 버튼 (position: fixed) ===== */
+.to-top {
+  position: fixed;
+  right: 1rem;
+  bottom: 5.5rem;
+  z-index: 25;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  background: var(--ink);
+  color: #fff;
+  text-decoration: none;
+  font-weight: 700;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+.to-top.show {
+  opacity: 0.9;
+  pointer-events: auto;
+}
+
+/* ===== 상세 화면 / 지도 화면의 Grid 영역 (기본: 1열로 쌓기) ===== */
+.detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    "back"
+    "lid"
+    "note"
+    "main"
+    "actions"
+    "sim";
+}
+.detail > .back {
+  grid-area: back;
+  justify-self: start;
+}
+.detail > .lid {
+  grid-area: lid;
+}
+.detail > .note {
+  grid-area: note;
+}
+.detail > .d-main {
+  grid-area: main;
+}
+.detail > .actions {
+  grid-area: actions;
+}
+.detail > .d-sim {
+  grid-area: sim;
+}
+.mapgrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    "head"
+    "map"
+    "list";
+}
+.m-head {
+  grid-area: head;
+}
+.m-map {
+  grid-area: map;
+  min-width: 0;
+}
+.m-list {
+  grid-area: list;
+  min-width: 0;
+}
+
+/* ===== 태블릿: 48rem(768px) 이상 → 2열 ===== */
+@media (min-width: 48rem) {
+  #app {
+    max-width: 60rem;
+  }
+  .tabs {
+    max-width: 36rem;
+    border: 1px solid var(--line);
+    border-radius: 16px 16px 0 0;
+  }
+  .top {
+    padding-inline: 24px;
+  }
+  .pad,
+  .hero {
+    padding-inline: 24px;
+  }
+  footer.foot {
+    margin-inline: 24px;
+  }
+  /* 글 위주 화면은 줄이 너무 길어지지 않게 */
+  #view.v-search,
+  #view.v-scan,
+  #view.v-quiz,
+  #view.v-my {
+    max-width: 52rem;
+  }
+  h1 {
+    font-size: 2.25rem;
+  }
+  /* 목록: 한 줄에 2칸 (칸 사이 가는 선은 gap + 배경색으로 표현) */
+  .list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1px;
+    background: var(--line);
+  }
+  .list li {
+    background: var(--paper);
+  }
+  .list li + li {
+    border-top: 0;
+  }
+  .list li:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+  /* 상세: 왼쪽 품목 카드 / 오른쪽 분리배출 방법 */
+  .detail {
+    grid-template-columns: minmax(0, 20rem) minmax(0, 1fr);
+    grid-template-rows: auto auto auto auto 1fr auto;
+    grid-template-areas:
+      "back back"
+      "lid main"
+      "note main"
+      "actions main"
+      ". main"
+      "sim sim";
+  }
+  .detail > .lid,
+  .detail > .note,
+  .detail > .actions {
+    align-self: start;
+  }
+  .detail > .actions {
+    flex-direction: column;
+  }
+  /* 팝업(시트)은 가운데 카드로 */
+  .sheetWrap {
+    align-items: center;
+  }
+  .sheet {
+    max-width: 32rem;
+    border-radius: 20px;
+  }
+  #nmap {
+    height: 26rem;
+  }
+}
+
+/* ===== 데스크톱: 64rem(1024px) 이상 → 왼쪽 메뉴 + 본문 ===== */
+@media (min-width: 64rem) {
+  #app {
+    max-width: 75rem;
+    padding-bottom: 2rem;
+    grid-template-columns: 12rem minmax(0, 1fr);
+    grid-template-areas:
+      "header header"
+      "nav    main"
+      "nav    footer";
+    column-gap: 1.5rem;
+  }
+  .top {
+    padding-inline: 1rem;
+  }
+  /* 하단 탭 → 왼쪽 세로 메뉴 (fixed 였던 것을 sticky 로) */
+  .tabs {
+    grid-area: nav;
+    position: sticky;
+    top: 4.5rem;
+    left: auto;
+    bottom: auto;
+    transform: none;
+    width: auto;
+    max-width: none;
+    align-self: start;
+    flex-direction: column;
+    gap: 4px;
+    margin-left: 1rem;
+    padding: 8px;
+    border-radius: 16px;
+    z-index: 10;
+  }
+  .tabs button {
+    flex: none;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 10px;
+    padding: 11px 12px;
+    font-size: 14px;
+  }
+  .tabs button:hover {
+    background: var(--bg);
+  }
+  .tabs button.on {
+    background: #dff3e9;
+  }
+  /* 지도 화면: 왼쪽 지도(따라다님) / 오른쪽 목록 */
+  .mapgrid {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    grid-template-areas:
+      "head head"
+      "map  list";
+    column-gap: 1.25rem;
+    align-items: start;
+  }
+  .m-map {
+    position: sticky;
+    top: 4.5rem;
+  }
+  #nmap {
+    height: min(70vh, 34rem);
+  }
+  .m-list .list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .m-list .list li:last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+  #toast {
+    bottom: 24px;
+  }
+  .to-top {
+    bottom: 1.5rem;
+  }
 }
