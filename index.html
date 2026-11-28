@@ -778,7 +778,10 @@
       const region = () =>
         S.db.regions.find((r) => r.id === S.user.regionId) || S.db.regions[0];
       function save() {
-        store.set("rc-db", S.db);
+        store.set("rc-db", {
+          ...S.db,
+          points: S.db.points.filter((p) => p.src !== "file"),
+        });
         store.set("rc-user", S.user);
         store.set("rc-queue", S.queue);
       }
@@ -1245,8 +1248,8 @@
   ${S.geo && (!pts.length || pts[0].d > 10) ? `<div class="msg">내 위치 10km 안에 등록된 수거함이 없어요. (샘플 데이터는 일부 지역에만 있어요. 관리자 메뉴에서 공공데이터 CSV를 가져올 수 있어요)<br><button class="btn sm ghost mt" data-act="demoPts">시연용: 내 위치 주변에 샘플 수거함 만들기</button></div>` : ""}
 </div><div class="m-list">
   <button class="btn ghost full" data-act="locate">내 위치로 정렬하기</button>
-  <ul class="list">${pts.map((p, i) => `<li><div class="row"><span class="dot" style="background:${PT_TYPES[p.type].color}"></span><span class="rn">${i + 1}. ${esc(p.name)}<small>${PT_TYPES[p.type].label} · ${p.d.toFixed(1)}km</small></span><a class="btn sm ghost" target="_blank" rel="noopener" href="https://map.kakao.com/link/map/${encodeURIComponent(p.name)},${p.lat},${p.lng}">지도앱</a></div></li>`).join("") || '<li class="row">표시할 수거함이 없어요</li>'}</ul>
-  <p class="fine">위치는 샘플 데이터예요. 실제 서비스에서는 지자체 공공데이터를 연동해요.</p></div></section>`;
+  <ul class="list">${pts.map((p, i) => `<li><div class="row"><span class="dot" style="background:${PT_TYPES[p.type].color}"></span><span class="rn">${i + 1}. ${esc(p.name)}<small>${PT_TYPES[p.type].label} · ${p.d.toFixed(1)}km${p.addr ? " · " + esc(p.addr) : ""}</small></span><a class="btn sm ghost" target="_blank" rel="noopener" href="https://map.kakao.com/link/map/${encodeURIComponent(p.name)},${p.lat},${p.lng}">지도앱</a></div></li>`).join("") || '<li class="row">표시할 수거함이 없어요</li>'}</ul>
+  <p class="fine">${S.realPts ? `수거함 위치는 공공데이터포털(전국의류수거함표준데이터 등) 기준 ${S.realPts.toLocaleString()}곳이에요. 실제 설치 여부는 지자체에 확인해 주세요.` : "위치는 샘플 데이터예요. 실제 서비스에서는 지자체 공공데이터를 연동해요."}</p></div></section>`;
       }
 
       /* ===== 네이버 지도 연동 ===== */
@@ -2620,6 +2623,34 @@
         }
       }
 
+      /* ===== 실제 수거함 위치 (points.json: 공공데이터 CSV를 변환한 파일) ===== */
+      async function loadRealPoints() {
+        try {
+          const res = await fetch("points.json", { cache: "no-cache" });
+          if (!res.ok) return;
+          const arr = await res.json();
+          if (!Array.isArray(arr) || !arr.length) return;
+          const real = arr
+            .filter((p) => PT_TYPES[p.type] && isFinite(p.lat) && isFinite(p.lng))
+            .map((p, i) => ({
+              id: "f" + i,
+              region: "",
+              type: p.type,
+              name: p.name || PT_TYPES[p.type].label,
+              addr: p.addr || "",
+              lat: +p.lat,
+              lng: +p.lng,
+              src: "file",
+            }));
+          if (!real.length) return;
+          /* 샘플 수거함은 지우고 실제 데이터로 교체 (관리자가 직접 가져온 것은 유지) */
+          S.db.points = S.db.points
+            .filter((p) => p.src !== "file" && !/샘플/.test(p.name))
+            .concat(real);
+          S.realPts = real.length;
+        } catch (e) {}
+      }
+
       /* ===== 맨 위로 버튼 (스크롤하면 나타나요) ===== */
       window.addEventListener(
         "scroll",
@@ -2641,6 +2672,7 @@
         if (q) S.queue = q;
         if (!S.db.regions.some((r) => r.id === S.user.regionId))
           S.user.regionId = S.db.regions[0].id;
+        await loadRealPoints();
         if (sb) {
           /* 저장돼 있던 로그인 상태는 믿지 않고, Supabase 세션으로 다시 확인 */
           setGuest();
