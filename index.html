@@ -1403,6 +1403,56 @@
         } else if (pts.length) map.fitBounds(b, pad);
       }
 
+      /* 주소 → "시도 시군구(구)" 이름 */
+      function regionNameOf(addr) {
+        const t = (addr || "").split(" ").filter(Boolean);
+        if (!t.length) return null;
+        const parts = [t[0]];
+        for (let i = 1; i < t.length && parts.length < 3; i++) {
+          if (/[시군구]$/.test(t[i])) parts.push(t[i]);
+          else break;
+        }
+        return parts.length < 2 ? null : parts.join(" ");
+      }
+      /* 수거함 주소들에서 전국 지역 목록을 만들어요 (지도 없이도 동작) */
+      let REG_IDX;
+      function regIndex() {
+        if (!REG_IDX) {
+          const m = new Map();
+          S.db.points.forEach((p) => {
+            const n = regionNameOf(p.addr);
+            if (n && !m.has(n)) m.set(n, { lat: p.lat, lng: p.lng });
+          });
+          /* 배출 요일 파일(waste.json)에 있는 시군구도 목록에 넣어요 */
+          const seen = new Set(
+            [...m.keys()].map((n) => provKey(n.split(" ")[0]) + " " + n.split(" ").pop()),
+          );
+          Object.keys(WASTE_FILE || {}).forEach((k) => {
+            const [ct, sg] = k.split("|");
+            if (!sg || seen.has(provKey(ct) + " " + sg.split(" ").pop())) return;
+            seen.add(provKey(ct) + " " + sg.split(" ").pop());
+            m.set(ct + " " + sg, { lat: null, lng: null });
+          });
+          REG_IDX = [...m]
+            .map(([name, c]) => ({ name, ...c }))
+            .sort((a, b) => a.name.localeCompare(b.name, "ko"));
+        }
+        return REG_IDX;
+      }
+      /* 네이버 주소 변환이 안 될 때: 가장 가까운 수거함의 주소로 지역을 알아내요 */
+      function nearestPointAddr(pos) {
+        let best = null,
+          bd = 20;
+        S.db.points.forEach((p) => {
+          if (!p.addr) return;
+          const d = km(pos, p);
+          if (d < bd) {
+            bd = d;
+            best = p;
+          }
+        });
+        return best ? best.addr : null;
+      }
       function autoRegion(addr) {
         const t = addr.split(" ").filter(Boolean);
         if (!t.length) return null;
@@ -1498,7 +1548,7 @@
       }
       /* 서버(server.py)가 있으면 그걸 쓰고, 없으면(GitHub Pages) waste.json 파일에서 찾아요 */
       let WASTE_FILE;
-      async function wasteFromFile(t) {
+      async function ensureWaste() {
         if (WASTE_FILE === undefined) {
           try {
             const res = await fetch("waste.json", { cache: "no-cache" });
@@ -1506,8 +1556,12 @@
           } catch (e) {
             WASTE_FILE = null;
           }
+          REG_IDX = undefined; /* 지역 목록에 waste.json 의 시군구도 합치기 */
         }
-        if (!WASTE_FILE) return null;
+        return WASTE_FILE;
+      }
+      async function wasteFromFile(t) {
+        if (!(await ensureWaste())) return null;
         const item = [];
         Object.keys(WASTE_FILE).forEach((k) => {
           if (k.split("|")[1] === t || k.split("|")[1].includes(t))
@@ -2083,9 +2137,34 @@
           if (e.target === t) closeSheet();
         },
         region() {
+          ensureWaste();
           openSheet(
-            `<h3>내 지역 선택</h3><button class="btn full" data-act="gps">현재 위치로 찾기</button><ul class="list">${S.db.regions.map((r) => `<li><button class="row" data-act="setRegion" data-id="${esc(r.id)}"><span class="dot" style="background:${r.id === S.user.regionId ? "var(--brand)" : "var(--line)"}"></span><span class="rn">${esc(r.name)}</span></button></li>`).join("")}</ul><p class="fine">등록된 지자체만 선택할 수 있어요.</p>`,
+            `<h3>내 지역 선택</h3><button class="btn full" data-act="gps">현재 위치로 찾기</button><ul class="list">${S.db.regions.map((r) => `<li><button class="row" data-act="setRegion" data-id="${esc(r.id)}"><span class="dot" style="background:${r.id === S.user.regionId ? "var(--brand)" : "var(--line)"}"></span><span class="rn">${esc(r.name)}</span></button></li>`).join("")}</ul><label class="f" for="regQ">다른 지역 찾기<input id="regQ" placeholder="시·군·구 이름 (예: 수원, 부산 해운대, 제주)" autocomplete="off"></label><ul class="list" id="regRes"></ul><p class="fine">전국 시·군·구를 검색해서 고를 수 있어요. 배출 요일은 공공데이터에 있는 지역만 나와요.</p>`,
           );
+        },
+        regAdd(d) {
+          const name = d.v;
+          let r = S.db.regions.find((x) => x.name === name);
+          if (!r) {
+            const c = regIndex().find((x) => x.name === name) || {};
+            r = {
+              id: "auto" + Date.now(),
+              name,
+              lat: c.lat != null ? c.lat : null,
+              lng: c.lng != null ? c.lng : null,
+              sched: mkSched([], [], [], ""),
+              bag: "",
+              note: "이 지역의 배출 지침은 아직 등록되지 않았어요. 관리자 메뉴에서 등록할 수 있어요.",
+            };
+            S.db.regions.push(r);
+          }
+          S.user.regionId = r.id;
+          S.geo = null;
+          save();
+          closeSheet();
+          render();
+          toast(name + "로 설정했어요");
+          if (!hasSched(r)) loadPublicSched(r, true).then((ok) => ok && render());
         },
         setRegion(d) {
           S.user.regionId = d.id;
@@ -2111,7 +2190,7 @@
               closeSheet();
               render();
               const acc = " · 정확도 약 " + Math.round(S.geo.acc) + "m";
-              const addr = await reverseAddr(S.geo);
+              const addr = (await reverseAddr(S.geo)) || nearestPointAddr(S.geo);
               let c = null;
               if (addr) {
                 const m = S.db.regions.find((r) =>
@@ -2518,6 +2597,19 @@
           updateSuggest();
         } else if (e.target.id === "barNo") {
           S.barNo = e.target.value;
+        } else if (e.target.id === "regQ") {
+          const v = e.target.value.replace(/\s+/g, ""),
+            ul = $("#regRes");
+          ul.innerHTML = v
+            ? regIndex()
+                .filter((x) => x.name.replace(/\s+/g, "").includes(v))
+                .slice(0, 12)
+                .map(
+                  (x) =>
+                    `<li><button class="row" data-act="regAdd" data-v="${esc(x.name)}"><span class="rn">${esc(x.name)}</span></button></li>`,
+                )
+                .join("") || '<li><span class="row"><span class="rn">검색 결과가 없어요</span></span></li>'
+            : "";
         }
       });
       document.addEventListener("keydown", (e) => {
