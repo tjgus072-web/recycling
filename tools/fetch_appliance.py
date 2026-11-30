@@ -16,7 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ap = argparse.ArgumentParser()
 ap.add_argument("--filter", default="", help="이 글자가 주소 등에 들어간 거점만 (예: 군산). 생략하면 전국")
 ap.add_argument("--op", default="", help="호출 이름 (API 상세 화면의 '요청주소' 마지막 부분)")
-ap.add_argument("--rows", type=int, default=500)
+ap.add_argument("--rows", type=int, default=100)  # 이 API는 한 번에 100건까지
 ap.add_argument("--param", action="append", default=[], help="추가 요청변수  예: --param returnType=json --param stdgCd=4513000000")
 # tools 폴더 안에 있으면 상위 폴더에, 프로젝트 폴더 바로 안에 있으면 그 폴더에 저장
 _root = os.path.join(HERE, "..") if os.path.basename(HERE) == "tools" else HERE
@@ -94,8 +94,8 @@ def main():
         sys.exit("인증키가 없어요. .env 에 DATA_GO_KR_KEY=... 를 넣어 주세요.")
     enc = key if "%" in key else urllib.parse.quote(key, safe="")
     extra = "".join("&" + urllib.parse.quote(x, safe="=&") for x in a.param)
-    ops = [a.op] if a.op else ["getlist", "getList"]
-    variants = ["&returnType=json&_type=json", "&returnType=json", "&_type=json", ""]
+    ops = [a.op] if a.op else ["getlist"]
+    variants = ["&returnType=json", ""]
     all_rows, ok_url = [], None
     fmt = ""
     for op in ops:
@@ -118,14 +118,15 @@ def main():
     if not ok_url:
         sys.exit("호출에 실패했어요. API 상세 화면의 '요청주소'와 '요청변수'를 확인해서 --op 로 지정해 보세요.")
     page = 1
-    while total and len(all_rows) < total and page < 200:
+    while total and len(all_rows) < total and page < 500:
         page += 1
         q = f"serviceKey={enc}&pageNo={page}&numOfRows={a.rows}" + fmt + extra
         rs, _ = rows_of(get(ok_url + "?" + q))
         if not rs:
             break
         all_rows += rs
-        time.sleep(0.2)
+        print(f"  … {len(all_rows)}/{total}건 받는 중", end="\r")
+        time.sleep(0.15)
 
     pts, seen, nocoord = [], set(), 0
     for d in all_rows:
