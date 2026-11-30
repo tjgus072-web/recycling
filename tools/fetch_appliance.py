@@ -93,10 +93,12 @@ def _get(url):
         raise RuntimeError(f"HTTP {e.code} / " + (" · ".join(dict.fromkeys(m.strip() for m in msg)) or body[:150]))
 
 
-def pick(d, pat):
-    for k, v in d.items():
-        if re.search(pat, k, re.I) and str(v).strip():
-            return str(v).strip()
+def pick(d, pats):
+    """열 이름 패턴을 앞에서부터 차례로 시도해서 처음 찾은 값을 돌려줘요."""
+    for pat in [pats] if isinstance(pats, str) else pats:
+        for k, v in d.items():
+            if re.search(pat, k, re.I) and str(v).strip():
+                return str(v).strip()
     return ""
 
 
@@ -149,7 +151,8 @@ def main():
         if a.filter and a.filter not in " ".join(str(v) for v in d.values()):
             continue
         try:
-            la, lo = pick(d, r"위도|lat"), pick(d, r"경도|lng|lon|^lot$")
+            la = pick(d, [r"^bldgLat$", r"위도", r"lat"])
+            lo = pick(d, [r"^bldgLot$", r"경도", r"lng|lon|lot$"])
             if not (la and lo):  # '위경도' 처럼 한 칸에 "위도, 경도" 로 올 때
                 m = re.findall(r"\d+\.\d+", pick(d, r"위경도|latlng|coord"))
                 la, lo = (m + ["", ""])[:2]
@@ -166,8 +169,8 @@ def main():
         if key2 in seen:
             continue
         seen.add(key2)
-        name = pick(d, r"설치위치명|거점명|위치명|명칭|name|nm|plc") or "소형가전 수거함"
-        addr = pick(d, r"도로명|주소|addr|adres|rdn") or pick(d, r"지역명|경로명")
+        name = pick(d, [r"^instlPstnNm$", r"설치위치명|거점명|위치명", r"명칭|name"]) or "소형가전 수거함"
+        addr = pick(d, [r"^roadNmAddr$", r"^lotnoAddr$", r"도로명|주소|addr", r"^rgnNm$|지역명"])
         pts.append({"type": "appliance", "name": name[:40], "addr": addr[:60], "lat": round(lat, 6), "lng": round(lng, 6)})
     json.dump(pts, open(a.out, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
     print(f"받은 {len(all_rows)}건 중 {len(pts)}곳 저장 (좌표 없음/이상 {nocoord}곳) → {os.path.abspath(a.out)}")
