@@ -71,9 +71,21 @@ def rows_of(text):
     return items, total
 
 
-def get(url):
+def get(url, tries=5):
+    """느리거나 끊기면 잠깐 쉬었다가 다시 시도해요 (최대 tries번)."""
+    for n in range(1, tries + 1):
+        try:
+            return _get(url)
+        except (TimeoutError, OSError) as e:  # 시간 초과·연결 끊김 (HTTP 오류 제외)
+            if isinstance(e, urllib.error.HTTPError) or n == tries:
+                raise
+            print(f"\n  (응답이 느려요: {type(e).__name__}) {n}/{tries-1}번째 다시 시도…")
+            time.sleep(2 * n)
+
+
+def _get(url):
     try:
-        with urllib.request.urlopen(url, timeout=20) as r:
+        with urllib.request.urlopen(url, timeout=40) as r:
             return r.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as e:
         body = e.read().decode("utf-8", "replace")
@@ -121,7 +133,11 @@ def main():
     while total and len(all_rows) < total and page < 500:
         page += 1
         q = f"serviceKey={enc}&pageNo={page}&numOfRows={a.rows}" + fmt + extra
-        rs, _ = rows_of(get(ok_url + "?" + q))
+        try:
+            rs, _ = rows_of(get(ok_url + "?" + q))
+        except Exception as e:
+            print(f"\n{page}쪽에서 계속 실패해서 여기까지 받은 {len(all_rows)}건만 저장해요: {e}")
+            break
         if not rs:
             break
         all_rows += rs
