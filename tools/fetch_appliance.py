@@ -76,8 +76,9 @@ def get(url):
         with urllib.request.urlopen(url, timeout=20) as r:
             return r.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as e:
-        body = e.read().decode("utf-8", "replace")[:400]
-        raise RuntimeError(f"HTTP {e.code} {e.reason} / 서버 응답: {body!r}")
+        body = e.read().decode("utf-8", "replace")
+        msg = re.findall(r'(?:errMsg|returnAuthMsg|resultMsg|message)["<>:\s]*([^"<,\n]+)', body)
+        raise RuntimeError(f"HTTP {e.code} / " + (" · ".join(dict.fromkeys(m.strip() for m in msg)) or body[:150]))
 
 
 def pick(d, pat):
@@ -93,7 +94,7 @@ def main():
         sys.exit("인증키가 없어요. .env 에 DATA_GO_KR_KEY=... 를 넣어 주세요.")
     enc = key if "%" in key else urllib.parse.quote(key, safe="")
     extra = "".join("&" + urllib.parse.quote(x, safe="=&") for x in a.param)
-    ops = [a.op] if a.op else ["getlist", ""]
+    ops = [a.op] if a.op else ["getlist", "getList"]
     variants = ["&returnType=json&_type=json", "&returnType=json", "&_type=json", ""]
     all_rows, ok_url = [], None
     fmt = ""
@@ -105,7 +106,7 @@ def main():
                 txt = get(url0 + "?" + q)
                 rs, total = rows_of(txt)
             except Exception as e:
-                print(f"- {url0} ({v or '기본형식'}) 실패: {e}")
+                print(f"- /{op} ({v.replace('&', ' ').strip() or '기본형식'}) 실패: {e}")
                 continue
             if rs:
                 ok_url, all_rows, fmt = url0, rs, v
