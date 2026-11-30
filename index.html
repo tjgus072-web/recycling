@@ -2668,7 +2668,13 @@
         S.sub = "fav";
       }
       function authErrText(e) {
-        const m = String((e && e.message) || e || "");
+        const m = String((e && e.message) || e || ""),
+          code = e && e.code;
+        if (code === "over_email_send_rate_limit" || /email rate limit/i.test(m))
+          return "인증 메일 발송 한도가 찼어요(서버 전체 시간당 제한). 잠시 뒤에 다시 하거나, 관리자에게 계정 생성을 요청해 주세요.";
+        if (code === "over_request_rate_limit")
+          return "같은 네트워크에서 가입·로그인이 너무 몰렸어요. 몇 분 뒤에 다시 해 주세요.";
+        if (code === "over_sms_send_rate_limit") return "요청이 너무 많아요. 잠시 뒤에 다시 해 주세요.";
         if (/invalid login credentials/i.test(m))
           return "이메일 또는 비밀번호가 맞지 않아요.";
         if (/already registered|already been registered/i.test(m))
