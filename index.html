@@ -1496,6 +1496,34 @@
         arr.filter(Boolean).forEach((v) => (c[v] = (c[v] || 0) + 1));
         return Object.keys(c).sort((a, b) => c[b] - c[a])[0] || "";
       }
+      /* 서버(server.py)가 있으면 그걸 쓰고, 없으면(GitHub Pages) waste.json 파일에서 찾아요 */
+      let WASTE_FILE;
+      async function wasteFromFile(t) {
+        if (WASTE_FILE === undefined) {
+          try {
+            const res = await fetch("waste.json", { cache: "no-cache" });
+            WASTE_FILE = res.ok ? await res.json() : null;
+          } catch (e) {
+            WASTE_FILE = null;
+          }
+        }
+        if (!WASTE_FILE) return null;
+        const item = [];
+        Object.keys(WASTE_FILE).forEach((k) => {
+          if (k.split("|")[1] === t || k.split("|")[1].includes(t))
+            item.push(...WASTE_FILE[k]);
+        });
+        return { response: { body: { items: { item } } } };
+      }
+      async function fetchWaste(t) {
+        try {
+          const res = await fetch("/api/waste?sgg=" + encodeURIComponent(t));
+          if (res.ok) return await res.json();
+        } catch (e) {}
+        const f = await wasteFromFile(t);
+        if (f) return f;
+        throw new Error("no waste source");
+      }
       async function loadPublicSched(r, silent) {
         const toks = r.name.split(" ").filter(Boolean),
           prov = provKey(toks[0]);
@@ -1507,8 +1535,7 @@
         let items = [];
         try {
           for (const t of tries) {
-            const res = await fetch("/api/waste?sgg=" + encodeURIComponent(t));
-            const j = await res.json();
+            const j = await fetchWaste(t);
             if (j.error) {
               if (!silent) toast(j.error);
               return false;
