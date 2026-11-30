@@ -3,7 +3,7 @@
 준비: ① data.go.kr 에서 이 API '활용신청' 승인  ② 이 폴더(또는 상위 폴더)의 .env 에 DATA_GO_KR_KEY=인증키
 실행: VS Code 에서 이 파일을 열고 오른쪽 위 ▷(Run Python File) 클릭  → 전국 거점을 받아요
       (터미널: python fetch_appliance.py --filter 군산  처럼 옵션을 줄 수도 있어요)
-      (호출 이름을 알면 --op 로 지정:  --op getWstElcCltInfo )
+      (기본 호출 이름: getlist)
 위도·경도가 있는 거점만 저장하고, 주소만 있는 거점은 개수만 알려 줘요.
 """
 import argparse, json, os, re, sys, time
@@ -93,28 +93,33 @@ def main():
         sys.exit("인증키가 없어요. .env 에 DATA_GO_KR_KEY=... 를 넣어 주세요.")
     enc = key if "%" in key else urllib.parse.quote(key, safe="")
     extra = "".join("&" + urllib.parse.quote(x, safe="=&") for x in a.param)
-    ops = [a.op] if a.op else ["", "getWstElcCltInfo", "getWstElcCltInfoList"]
+    ops = [a.op] if a.op else ["getlist", ""]
+    variants = ["&returnType=json&_type=json", "&returnType=json", "&_type=json", ""]
     all_rows, ok_url = [], None
+    fmt = ""
     for op in ops:
         url0 = BASE + ("/" + op if op else "")
-        q = f"serviceKey={enc}&pageNo=1&numOfRows={a.rows}&returnType=json&_type=json" + extra
-        try:
-            txt = get(url0 + "?" + q)
-            rs, total = rows_of(txt)
-        except Exception as e:
-            print(f"- {url0} 실패: {e}")
-            continue
-        if rs:
-            ok_url, all_rows = url0, rs
-            print(f"- {url0} 성공 (전체 {total}건)")
+        for v in variants:
+            q = f"serviceKey={enc}&pageNo=1&numOfRows={a.rows}" + v + extra
+            try:
+                txt = get(url0 + "?" + q)
+                rs, total = rows_of(txt)
+            except Exception as e:
+                print(f"- {url0} ({v or '기본형식'}) 실패: {e}")
+                continue
+            if rs:
+                ok_url, all_rows, fmt = url0, rs, v
+                print(f"- {url0} 성공 (전체 {total}건)")
+                break
+            print(f"- {url0} 응답은 왔지만 거점 목록이 없어요. 응답 앞부분: {txt[:300]!r}")
+        if ok_url:
             break
-        print(f"- {url0} 응답은 왔지만 거점 목록이 없어요. 응답 앞부분: {txt[:300]!r}")
     if not ok_url:
         sys.exit("호출에 실패했어요. API 상세 화면의 '요청주소'와 '요청변수'를 확인해서 --op 로 지정해 보세요.")
     page = 1
     while total and len(all_rows) < total and page < 200:
         page += 1
-        q = f"serviceKey={enc}&pageNo={page}&numOfRows={a.rows}&returnType=json&_type=json" + extra
+        q = f"serviceKey={enc}&pageNo={page}&numOfRows={a.rows}" + fmt + extra
         rs, _ = rows_of(get(ok_url + "?" + q))
         if not rs:
             break
@@ -126,8 +131,13 @@ def main():
         if a.filter and a.filter not in " ".join(str(v) for v in d.values()):
             continue
         try:
-            lat = float(pick(d, r"위도|lat"))
-            lng = float(pick(d, r"경도|lng|lon|^lot$"))
+            la, lo = pick(d, r"위도|lat"), pick(d, r"경도|lng|lon|^lot$")
+            if not (la and lo):  # '위경도' 처럼 한 칸에 "위도, 경도" 로 올 때
+                m = re.findall(r"\d+\.\d+", pick(d, r"위경도|latlng|coord"))
+                la, lo = (m + ["", ""])[:2]
+                if m and float(la) > 100:
+                    la, lo = lo, la
+            lat, lng = float(la), float(lo)
         except ValueError:
             nocoord += 1
             continue
@@ -138,8 +148,8 @@ def main():
         if key2 in seen:
             continue
         seen.add(key2)
-        name = pick(d, r"거점명|명칭|name|nm") or "소형가전 수거함"
-        addr = pick(d, r"주소|addr")
+        name = pick(d, r"설치위치명|거점명|위치명|명칭|name|nm|plc") or "소형가전 수거함"
+        addr = pick(d, r"도로명|주소|addr|adres|rdn") or pick(d, r"지역명|경로명")
         pts.append({"type": "appliance", "name": name[:40], "addr": addr[:60], "lat": round(lat, 6), "lng": round(lng, 6)})
     json.dump(pts, open(a.out, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
     print(f"받은 {len(all_rows)}건 중 {len(pts)}곳 저장 (좌표 없음/이상 {nocoord}곳) → {os.path.abspath(a.out)}")
