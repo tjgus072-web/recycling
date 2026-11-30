@@ -1,7 +1,8 @@
 """한국환경공단 '중소형 폐가전 수거함 거점 정보 조회 서비스' → points_appliance.json
 
 준비: ① data.go.kr 에서 이 API '활용신청' 승인  ② 이 폴더(또는 상위 폴더)의 .env 에 DATA_GO_KR_KEY=인증키
-실행: python tools/fetch_appliance.py --filter 군산
+실행: VS Code 에서 이 파일을 열고 오른쪽 위 ▷(Run Python File) 클릭  → 전국 거점을 받아요
+      (터미널: python fetch_appliance.py --filter 군산  처럼 옵션을 줄 수도 있어요)
       (호출 이름을 알면 --op 로 지정:  --op getWstElcCltInfo )
 위도·경도가 있는 거점만 저장하고, 주소만 있는 거점은 개수만 알려 줘요.
 """
@@ -16,7 +17,9 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--filter", default="", help="이 글자가 주소 등에 들어간 거점만 (예: 군산). 생략하면 전국")
 ap.add_argument("--op", default="", help="호출 이름 (API 상세 화면의 '요청주소' 마지막 부분)")
 ap.add_argument("--rows", type=int, default=500)
-ap.add_argument("--out", default=os.path.join(HERE, "..", "points_appliance.json"))
+# tools 폴더 안에 있으면 상위 폴더에, 프로젝트 폴더 바로 안에 있으면 그 폴더에 저장
+_root = os.path.join(HERE, "..") if os.path.basename(HERE) == "tools" else HERE
+ap.add_argument("--out", default=os.path.join(_root, "points_appliance.json"))
 a = ap.parse_args()
 
 
