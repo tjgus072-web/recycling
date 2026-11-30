@@ -7,7 +7,7 @@
 위도·경도가 있는 거점만 저장하고, 주소만 있는 거점은 개수만 알려 줘요.
 """
 import argparse, json, os, re, sys, time
-import urllib.parse, urllib.request
+import urllib.error, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 
 BASE = "https://apis.data.go.kr/B552584/wstElcCltInfo"
@@ -17,6 +17,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--filter", default="", help="이 글자가 주소 등에 들어간 거점만 (예: 군산). 생략하면 전국")
 ap.add_argument("--op", default="", help="호출 이름 (API 상세 화면의 '요청주소' 마지막 부분)")
 ap.add_argument("--rows", type=int, default=500)
+ap.add_argument("--param", action="append", default=[], help="추가 요청변수  예: --param returnType=json --param stdgCd=4513000000")
 # tools 폴더 안에 있으면 상위 폴더에, 프로젝트 폴더 바로 안에 있으면 그 폴더에 저장
 _root = os.path.join(HERE, "..") if os.path.basename(HERE) == "tools" else HERE
 ap.add_argument("--out", default=os.path.join(_root, "points_appliance.json"))
@@ -71,8 +72,12 @@ def rows_of(text):
 
 
 def get(url):
-    with urllib.request.urlopen(url, timeout=20) as r:
-        return r.read().decode("utf-8", "replace")
+    try:
+        with urllib.request.urlopen(url, timeout=20) as r:
+            return r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        body = e.read().decode("utf-8", "replace")[:400]
+        raise RuntimeError(f"HTTP {e.code} {e.reason} / 서버 응답: {body!r}")
 
 
 def pick(d, pat):
@@ -87,11 +92,12 @@ def main():
     if not key:
         sys.exit("인증키가 없어요. .env 에 DATA_GO_KR_KEY=... 를 넣어 주세요.")
     enc = key if "%" in key else urllib.parse.quote(key, safe="")
+    extra = "".join("&" + urllib.parse.quote(x, safe="=&") for x in a.param)
     ops = [a.op] if a.op else ["", "getWstElcCltInfo", "getWstElcCltInfoList"]
     all_rows, ok_url = [], None
     for op in ops:
         url0 = BASE + ("/" + op if op else "")
-        q = f"serviceKey={enc}&pageNo=1&numOfRows={a.rows}&returnType=json&_type=json"
+        q = f"serviceKey={enc}&pageNo=1&numOfRows={a.rows}&returnType=json&_type=json" + extra
         try:
             txt = get(url0 + "?" + q)
             rs, total = rows_of(txt)
@@ -108,7 +114,7 @@ def main():
     page = 1
     while total and len(all_rows) < total and page < 200:
         page += 1
-        q = f"serviceKey={enc}&pageNo={page}&numOfRows={a.rows}&returnType=json&_type=json"
+        q = f"serviceKey={enc}&pageNo={page}&numOfRows={a.rows}&returnType=json&_type=json" + extra
         rs, _ = rows_of(get(ok_url + "?" + q))
         if not rs:
             break
