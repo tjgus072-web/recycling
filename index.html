@@ -1404,7 +1404,7 @@
       }
 
       /* 주소 → "시도 시군구(구)" 이름 */
-      function regionNameOf(addr) {
+      function regionNameOf(addr, eub = true) {
         const t = (addr || "").split(" ").filter(Boolean);
         if (!t.length) return null;
         const parts = [t[0]];
@@ -1412,7 +1412,11 @@
           if (/[시군구]$/.test(t[i])) parts.push(t[i]);
           else break;
         }
-        return parts.length < 2 ? null : parts.join(" ");
+        if (parts.length < 2) return null;
+        /* 읍·면까지 있으면 같이 (예: 충청남도 서천군 서천읍) */
+        if (eub && t[parts.length] && /[읍면]$/.test(t[parts.length]))
+          parts.push(t[parts.length]);
+        return parts.join(" ");
       }
       /* 수거함 주소들에서 전국 지역 목록을 만들어요 (지도 없이도 동작) */
       let REG_IDX;
@@ -1420,8 +1424,11 @@
         if (!REG_IDX) {
           const m = new Map();
           S.db.points.forEach((p) => {
-            const n = regionNameOf(p.addr);
-            if (n && !m.has(n)) m.set(n, { lat: p.lat, lng: p.lng });
+            [regionNameOf(p.addr, false), regionNameOf(p.addr, true)].forEach(
+              (n) => {
+                if (n && !m.has(n)) m.set(n, { lat: p.lat, lng: p.lng });
+              },
+            );
           });
           /* 배출 요일 파일(waste.json)에 있는 시군구도 목록에 넣어요 */
           const seen = new Set(
@@ -1454,16 +1461,9 @@
         return best ? best.addr : null;
       }
       function autoRegion(addr) {
-        const t = addr.split(" ").filter(Boolean);
-        if (!t.length) return null;
-        const parts = [t[0]];
-        for (let i = 1; i < t.length && parts.length < 3; i++) {
-          if (/[시군구]$/.test(t[i])) parts.push(t[i]);
-          else break;
-        }
-        if (parts.length < 2) return null;
-        const name = parts.join(" "),
-          ex = S.db.regions.find((r) => r.name === name);
+        const name = regionNameOf(addr);
+        if (!name) return null;
+        const ex = S.db.regions.find((r) => r.name === name);
         if (ex) return ex;
         const r = {
           id: "auto" + Date.now(),
@@ -2193,9 +2193,15 @@
               const addr = (await reverseAddr(S.geo)) || nearestPointAddr(S.geo);
               let c = null;
               if (addr) {
-                const m = S.db.regions.find((r) =>
-                  addr.includes(r.name.split(" ").pop()),
-                );
+                /* 읍·면 주소면 그 읍·면 지역을 우선, 아니면 기존 시·군·구 지역 */
+                const full = regionNameOf(addr),
+                  isEub = full && /[읍면]$/.test(full);
+                const m =
+                  S.db.regions.find((r) => full && r.name === full) ||
+                  (!isEub &&
+                    S.db.regions.find((r) =>
+                      addr.includes(r.name.split(" ").pop()),
+                    ));
                 if (m) c = { r: m, d: 0 };
                 else {
                   const nr = autoRegion(addr);
