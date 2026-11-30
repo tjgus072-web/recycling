@@ -2,11 +2,12 @@
 
 사용법 (이 폴더에서):
   python tools/make_points.py 전국의류수거함표준데이터.csv --type clothes --filter 군산
-  python tools/make_points.py 소형가전수거함.csv --type appliance --filter 군산 --add
+  python tools/make_points.py 폐건전지.csv --type battery --where "수거품목명=건전지|전지|배터리" --out points_battery.json
 
   --type    clothes(의류) | appliance(소형가전) | battery(종이팩·폐건전지)
   --filter  이 글자가 들어간 행만 (예: 군산). 생략하면 전국 전체
-  --add     기존 points.json 에 이어 붙이기 (생략하면 새로 만들기)
+  --out     저장할 파일 (기본 points.json). 종류별로 따로: points_battery.json, points_appliance.json
+  --add     기존 파일에 이어 붙이기 (생략하면 새로 만들기)
 위도·경도 열이 있는 CSV만 지원해요. UTF-8, EUC-KR(CP949) 모두 읽어요.
 """
 import argparse, csv, io, json, os, re, sys
@@ -16,6 +17,7 @@ ap.add_argument("csv")
 ap.add_argument("--type", default="clothes", choices=["clothes", "appliance", "battery"])
 ap.add_argument("--filter", default="")
 ap.add_argument("--add", action="store_true")
+ap.add_argument("--where", default="", help='열이름=정규식  예: "수거품목명=건전지|전지|배터리" (그 열이 맞는 행만)')
 ap.add_argument("--out", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "points.json"))
 a = ap.parse_args()
 
@@ -39,11 +41,20 @@ iAddr = idx(r"도로명|소재지|주소|addr")
 if iLat < 0 or iLng < 0:
     sys.exit("위도·경도 열을 찾지 못했어요. 열 이름: " + ", ".join(head))
 
+wcol, wre = -1, None
+if a.where:
+    wn, _, wp = a.where.partition("=")
+    wcol = next((i for i, h in enumerate(head) if h == wn.strip()), -1)
+    if wcol < 0:
+        sys.exit("--where 열을 찾지 못했어요: " + wn)
+    wre = re.compile(wp)
 pts, seen, skip = [], set(), 0
 for r in rows[1:]:
     if not r or len(r) <= max(iLat, iLng):
         continue
     if a.filter and a.filter not in " ".join(r):
+        continue
+    if wre and not (wcol < len(r) and wre.search(r[wcol])):
         continue
     try:
         lat, lng = float(r[iLat]), float(r[iLng])

@@ -1,0 +1,141 @@
+"""한국환경공단 '중소형 폐가전 수거함 거점 정보 조회 서비스' → points_appliance.json
+
+준비: ① data.go.kr 에서 이 API '활용신청' 승인  ② 이 폴더(또는 상위 폴더)의 .env 에 DATA_GO_KR_KEY=인증키
+실행: python tools/fetch_appliance.py --filter 군산
+      (호출 이름을 알면 --op 로 지정:  --op getWstElcCltInfo )
+위도·경도가 있는 거점만 저장하고, 주소만 있는 거점은 개수만 알려 줘요.
+"""
+import argparse, json, os, re, sys, time
+import urllib.parse, urllib.request
+import xml.etree.ElementTree as ET
+
+BASE = "https://apis.data.go.kr/B552584/wstElcCltInfo"
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+ap = argparse.ArgumentParser()
+ap.add_argument("--filter", default="", help="이 글자가 주소 등에 들어간 거점만 (예: 군산). 생략하면 전국")
+ap.add_argument("--op", default="", help="호출 이름 (API 상세 화면의 '요청주소' 마지막 부분)")
+ap.add_argument("--rows", type=int, default=500)
+ap.add_argument("--out", default=os.path.join(HERE, "..", "points_appliance.json"))
+a = ap.parse_args()
+
+
+def load_key():
+    k = os.environ.get("DATA_GO_KR_KEY", "").strip()
+    if k:
+        return k
+    for d in (HERE, os.path.join(HERE, "..")):
+        p = os.path.join(d, ".env")
+        if os.path.exists(p):
+            for line in open(p, encoding="utf-8"):
+                if line.strip().startswith("DATA_GO_KR_KEY="):
+                    return line.split("=", 1)[1].strip().strip("\"'")
+    return ""
+
+
+def rows_of(text):
+    """JSON 또는 XML 응답에서 거점 목록(dict 리스트)과 전체 개수를 찾아요."""
+    t = text.lstrip("﻿").strip()
+    if t[:1] in "{[":
+        obj = json.loads(t)
+        total = None
+
+        def find(o):
+            nonlocal total
+            if isinstance(o, dict):
+                for k, v in o.items():
+                    if k.lower() == "totalcount":
+                        try:
+                            total = int(v)
+                        except (TypeError, ValueError):
+                            pass
+                for v in o.values():
+                    r = find(v)
+                    if r is not None:
+                        return r
+            elif isinstance(o, list) and o and isinstance(o[0], dict):
+                return o
+            return None
+
+        return find(obj) or [], total
+    root = ET.fromstring(t)
+    total = None
+    tc = root.find(".//totalCount")
+    if tc is not None and (tc.text or "").strip().isdigit():
+        total = int(tc.text)
+    items = [{c.tag: (c.text or "").strip() for c in it} for it in root.iter("item")]
+    return items, total
+
+
+def get(url):
+    with urllib.request.urlopen(url, timeout=20) as r:
+        return r.read().decode("utf-8", "replace")
+
+
+def pick(d, pat):
+    for k, v in d.items():
+        if re.search(pat, k, re.I) and str(v).strip():
+            return str(v).strip()
+    return ""
+
+
+def main():
+    key = load_key()
+    if not key:
+        sys.exit("인증키가 없어요. .env 에 DATA_GO_KR_KEY=... 를 넣어 주세요.")
+    enc = key if "%" in key else urllib.parse.quote(key, safe="")
+    ops = [a.op] if a.op else ["", "getWstElcCltInfo", "getWstElcCltInfoList"]
+    all_rows, ok_url = [], None
+    for op in ops:
+        url0 = BASE + ("/" + op if op else "")
+        q = f"serviceKey={enc}&pageNo=1&numOfRows={a.rows}&returnType=json&_type=json"
+        try:
+            txt = get(url0 + "?" + q)
+            rs, total = rows_of(txt)
+        except Exception as e:
+            print(f"- {url0} 실패: {e}")
+            continue
+        if rs:
+            ok_url, all_rows = url0, rs
+            print(f"- {url0} 성공 (전체 {total}건)")
+            break
+        print(f"- {url0} 응답은 왔지만 거점 목록이 없어요. 응답 앞부분: {txt[:300]!r}")
+    if not ok_url:
+        sys.exit("호출에 실패했어요. API 상세 화면의 '요청주소'와 '요청변수'를 확인해서 --op 로 지정해 보세요.")
+    page = 1
+    while total and len(all_rows) < total and page < 200:
+        page += 1
+        q = f"serviceKey={enc}&pageNo={page}&numOfRows={a.rows}&returnType=json&_type=json"
+        rs, _ = rows_of(get(ok_url + "?" + q))
+        if not rs:
+            break
+        all_rows += rs
+        time.sleep(0.2)
+
+    pts, seen, nocoord = [], set(), 0
+    for d in all_rows:
+        if a.filter and a.filter not in " ".join(str(v) for v in d.values()):
+            continue
+        try:
+            lat = float(pick(d, r"위도|lat"))
+            lng = float(pick(d, r"경도|lng|lon|^lot$"))
+        except ValueError:
+            nocoord += 1
+            continue
+        if not (33 <= lat <= 39 and 124 <= lng <= 132):
+            nocoord += 1
+            continue
+        key2 = (round(lat, 5), round(lng, 5))
+        if key2 in seen:
+            continue
+        seen.add(key2)
+        name = pick(d, r"거점명|명칭|name|nm") or "소형가전 수거함"
+        addr = pick(d, r"주소|addr")
+        pts.append({"type": "appliance", "name": name[:40], "addr": addr[:60], "lat": round(lat, 6), "lng": round(lng, 6)})
+    json.dump(pts, open(a.out, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+    print(f"받은 {len(all_rows)}건 중 {len(pts)}곳 저장 (좌표 없음/이상 {nocoord}곳) → {os.path.abspath(a.out)}")
+    if all_rows:
+        print("응답 열 이름:", ", ".join(all_rows[0].keys()))
+
+
+main()
