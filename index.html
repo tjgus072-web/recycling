@@ -1012,9 +1012,9 @@
         ["quiz", "퀴즈"],
         ["my", "MY"],
       ];
-      function rowHtml(it) {
+      function rowHtml(it, fav) {
         const c = CAT[it.cat];
-        return `<li><button class="row" data-act="openItem" data-id="${esc(it.id)}"><span class="dot" style="background:${c.color}"></span><span class="rn">${esc(it.name)}<small>${esc(it.material)}${it.alt ? " · 오염 시 일반쓰레기" : ""}</small></span><span class="tag" style="color:${c.color};background:${c.tint}">${c.label}</span></button></li>`;
+        return `<li${fav ? ' class="favrow"' : ""}><button class="row" data-act="openItem" data-id="${esc(it.id)}"><span class="dot" style="background:${c.color}"></span><span class="rn">${esc(it.name)}<small>${esc(it.material)}${it.alt ? " · 오염 시 일반쓰레기" : ""}</small></span><span class="tag" style="color:${c.color};background:${c.tint}">${c.label}</span></button>${fav ? `<button class="unfav" data-act="favOff" data-id="${esc(it.id)}" aria-label="${esc(it.name)} 즐겨찾기 해제" title="즐겨찾기 해제">★</button>` : ""}</li>`;
       }
       function todayBanner() {
         const r = region(),
@@ -2084,7 +2084,7 @@
       function favPane() {
         const f = S.user.favs.map(item).filter(Boolean);
         return f.length
-          ? `<ul class="list" style="margin-top:0">${f.map(rowHtml).join("")}</ul>`
+          ? `<ul class="list" style="margin-top:0">${f.map((it) => rowHtml(it, true)).join("")}</ul><p class="fine">오른쪽 ★을 누르면 바로 해제돼요.</p>`
           : `<div class="empty"><b>아직 즐겨찾기가 없어요</b><p>품목 화면에서 ☆를 눌러 저장해 보세요.</p></div>`;
       }
       function notifyPane() {
@@ -2439,6 +2439,12 @@
         reqAdd() {
           queueAdd({ type: "text", text: S.q.trim() });
           toast("관리자에게 전달했어요");
+        },
+        favOff(d) {
+          S.user.favs = S.user.favs.filter((i) => i !== d.id);
+          save();
+          render();
+          toast("즐겨찾기에서 뺐어요");
         },
         fav(d) {
           if (needLogin()) return;

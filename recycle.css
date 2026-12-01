@@ -1139,3 +1139,24 @@ footer.foot p + p {
 .camBtns .btn {
   min-width: 7rem;
 }
+
+/* 즐겨찾기 목록: 줄 오른쪽 ★ 버튼으로 바로 해제 */
+.list li.favrow {
+  display: flex;
+  align-items: stretch;
+}
+.favrow .row {
+  flex: 1;
+  min-width: 0;
+}
+.unfav {
+  flex: none;
+  width: 56px;
+  font-size: 26px;
+  line-height: 1;
+  color: #b87400;
+  border-left: 1px solid var(--line);
+}
+.unfav:active {
+  background: var(--bg);
+}
