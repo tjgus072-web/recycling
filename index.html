@@ -805,6 +805,7 @@
           role: "guest",
           name: "",
           regionId: "gangnam",
+          uid: null,
           favs: [],
           logs: [],
           wrong: [],
@@ -822,6 +823,8 @@
       const item = (id) => S.db.items.find((i) => i.id === id);
       const region = () =>
         S.db.regions.find((r) => r.id === S.user.regionId) || S.db.regions[0];
+      /* ===== 내 데이터 동기화: 로그인하면 즐겨찾기·기록·오답·알림을 Supabase(user_data 테이블)에 저장해요 ===== */
+      const SYNC = { uid: null, ready: false, timer: 0, state: "off" }; /* off | ok | nodb | err */
       function save() {
         store.set("rc-db", {
           ...S.db,
@@ -829,6 +832,61 @@
         });
         store.set("rc-user", S.user);
         store.set("rc-queue", S.queue);
+        syncSchedule();
+      }
+      const defNotify = () => ({ recycle: true, general: true, food: true });
+      const syncNoTable = (e) => {
+        const m = String((e && e.message) || "");
+        return !!e && (e.code === "42P01" || e.code === "PGRST205" || (/user_data/.test(m) && /(not find|does not exist|schema cache)/i.test(m)));
+      };
+      function clearUserData() {
+        Object.assign(S.user, { uid: null, favs: [], logs: [], wrong: [], notify: defNotify() });
+      }
+      function syncSchedule() {
+        if (!sb || !SYNC.ready || !SYNC.uid) return;
+        clearTimeout(SYNC.timer);
+        SYNC.timer = setTimeout(syncPush, 800);
+      }
+      async function syncPush() {
+        clearTimeout(SYNC.timer);
+        if (!sb || !SYNC.ready || !SYNC.uid) return;
+        const u = S.user;
+        try {
+          const { error } = await sb.from("user_data").upsert({
+            user_id: SYNC.uid,
+            favs: u.favs,
+            logs: u.logs.slice(0, 200),
+            wrong: u.wrong,
+            notify: u.notify,
+            updated_at: new Date().toISOString(),
+          });
+          if (error) throw error;
+          SYNC.state = "ok";
+        } catch (e) {
+          SYNC.state = syncNoTable(e) ? "nodb" : "err";
+        }
+      }
+      /* 로그인 직후: 계정에 저장된 데이터를 가져와요. 처음이면 이 기기의 데이터가 계정으로 올라가요 */
+      async function syncPull(uid) {
+        SYNC.uid = uid;
+        SYNC.ready = false;
+        if (S.user.uid && S.user.uid !== uid) clearUserData(); /* 다른 계정의 데이터가 남아 있으면 비워요 */
+        S.user.uid = uid;
+        try {
+          const { data, error } = await sb.from("user_data").select("favs, logs, wrong, notify").eq("user_id", uid).maybeSingle();
+          if (error) throw error;
+          if (data) {
+            S.user.favs = Array.isArray(data.favs) ? data.favs : [];
+            S.user.logs = Array.isArray(data.logs) ? data.logs : [];
+            S.user.wrong = Array.isArray(data.wrong) ? data.wrong : [];
+            S.user.notify = { ...defNotify(), ...(data.notify || {}) };
+          }
+          save();
+          SYNC.ready = true;
+          await syncPush();
+        } catch (e) {
+          SYNC.state = syncNoTable(e) ? "nodb" : "err";
+        }
       }
 
       /* ===== 검색 (자동완성·초성·유사 품목) ===== */
@@ -2019,7 +2077,7 @@
           a_label: aLabel,
           a_points: aPoints,
         }[S.sub]();
-        return `<section class="pad"><div class="today" style="display:flex;justify-content:space-between;align-items:center"><div><b>${esc(u.name || "회원")}</b> <span class="sub">${u.role === "admin" ? "관리자(데모)" : "회원"}</span></div><button class="btn sm ghost" data-act="logout">로그아웃</button></div></section>
+        return `<section class="pad"><div class="today" style="display:flex;justify-content:space-between;align-items:center"><div><b>${esc(u.name || "회원")}</b> <span class="sub">${u.role === "admin" ? "관리자(데모)" : "회원"}</span></div><button class="btn sm ghost" data-act="logout">로그아웃</button></div>${u.role !== "guest" && sb ? `<p class="fine">${{ ok: "☁ 즐겨찾기·기록이 내 계정에 저장돼요. 다른 기기에서도 보여요.", nodb: "계정 저장용 테이블이 아직 없어서 이 기기에만 저장 중이에요.", err: "계정 저장에 실패했어요. 이 기기에는 저장돼요.", off: "계정과 연결하는 중…" }[SYNC.state]}</p>` : ""}</section>
   <div class="subtabs">${subs.map(([k, l]) => `<button class="chip ${S.sub === k ? "on" : ""}" data-act="sub" data-k="${k}">${l}${k === "a_label" && S.queue.some((q) => q.status === "pending") ? " ●" : ""}</button>`).join("")}</div>
   <section class="pad">${pane}</section>`;
       }
@@ -2639,10 +2697,15 @@
         },
         async logout() {
           if (sb) {
+            await syncPush();
             try {
               await sb.auth.signOut();
             } catch (e) {}
           }
+          SYNC.ready = false;
+          SYNC.uid = null;
+          SYNC.state = "off";
+          if (sb) clearUserData(); /* 계정 데이터는 이 기기에서 비워요 (다음 사람에게 안 보이게) */
           setGuest();
           save();
           render();
@@ -3054,6 +3117,7 @@
         S.user.name = name;
         S.sub = "fav";
         save();
+        if (sb) syncPull(u.id).then(() => render());
         hideAuth();
         if (!quiet) {
           render();
@@ -3150,6 +3214,8 @@
           }
           sb.auth.onAuthStateChange((ev) => {
             if (ev === "SIGNED_OUT" && S.user.role !== "guest") {
+              SYNC.ready = false;
+              SYNC.uid = null;
               setGuest();
               render();
             }
