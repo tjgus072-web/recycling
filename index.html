@@ -176,7 +176,7 @@
         [
           "pet",
           "페트병",
-          ["페트", "생수병", "음료수병", "물병", "투명 페트병"],
+          ["페트", "생수병", "음료수병", "물병", "투명 페트병", "바나나우유", "우유병", "단지우유", "요구르트병"],
           "recycle",
           "PET",
           [
@@ -1224,7 +1224,7 @@
       const IMG_RULES = [
         [["water bottle", "pop bottle", "pill bottle", "water jug"], ["pet"], "물병·음료병"],
         [["beer bottle", "wine bottle", "whiskey jug", "red wine", "beer glass", "goblet"], ["glass"], "유리병"],
-        [["milk can"], ["can"], "캔"],
+        [["milk can"], ["pet", "milk"], "우유 용기"],
         [["hair spray"], ["gas"], "스프레이"],
         [["cup", "coffee mug", "espresso", "eggnog"], ["cafecup", "papercup"], "컵"],
         [["carton", "crate", "packet"], ["box"], "상자"],
@@ -3178,13 +3178,13 @@
         if (!S.db.points) S.db.points = seedDB().points;
         if (!S.db.barcodes) S.db.barcodes = BARCODE_SEED.map((b) => ({ ...b }));
         /* 새로 생긴 품목과 별칭을 이미 저장된 목록에도 합쳐요 (관리자가 고친 내용은 그대로 둬요) */
-        if ((S.db.seedV || 0) < 2) {
+        if ((S.db.seedV || 0) < 3) {
           ITEM_SEED.forEach((row) => {
             const ex = S.db.items.find((i) => i.id === row[0]);
             if (!ex) S.db.items.push(seedItem(row));
             else row[2].forEach((a) => !ex.aliases.includes(a) && ex.aliases.push(a));
           });
-          S.db.seedV = 2;
+          S.db.seedV = 3;
           save();
         }
         /* 예전 데모 바코드(검산 숫자가 틀려서 실제 바코드로 못 만드는 번호)를 새 번호로 바꿔요 */
