@@ -1412,17 +1412,30 @@
           if (/[시군구]$/.test(t[i])) parts.push(t[i]);
           else break;
         }
-        if (parts.length < 2) return null;
+        if (parts.length < 2 && !/^세종/.test(t[0])) return null;
         /* 읍·면까지 있으면 같이 (예: 충청남도 서천군 서천읍) */
         if (eub && t[parts.length] && /[읍면]$/.test(t[parts.length]))
           parts.push(t[parts.length]);
         return parts.join(" ");
       }
       /* 수거함 주소들에서 전국 지역 목록을 만들어요 (지도 없이도 동작) */
-      let REG_IDX;
+      let REG_IDX,
+        REG_FILE = [];
+      /* regions.json: 전국 시·군·구 + 읍·면 목록 (수거함이 없는 지역도 고를 수 있게) */
+      async function loadRegionList() {
+        try {
+          const res = await fetch("regions.json", { cache: "no-cache" });
+          if (res.ok) {
+            const a = await res.json();
+            if (Array.isArray(a)) REG_FILE = a.filter((r) => r && r.name);
+          }
+        } catch (e) {}
+        REG_IDX = undefined;
+      }
       function regIndex() {
         if (!REG_IDX) {
           const m = new Map();
+          REG_FILE.forEach((r) => m.set(r.name, { lat: r.lat, lng: r.lng }));
           S.db.points.forEach((p) => {
             [regionNameOf(p.addr, false), regionNameOf(p.addr, true)].forEach(
               (n) => {
@@ -2139,7 +2152,7 @@
         region() {
           ensureWaste();
           openSheet(
-            `<h3>내 지역 선택</h3><button class="btn full" data-act="gps">현재 위치로 찾기</button><ul class="list">${S.db.regions.map((r) => `<li><button class="row" data-act="setRegion" data-id="${esc(r.id)}"><span class="dot" style="background:${r.id === S.user.regionId ? "var(--brand)" : "var(--line)"}"></span><span class="rn">${esc(r.name)}</span></button></li>`).join("")}</ul><label class="f" for="regQ">다른 지역 찾기<input id="regQ" placeholder="시·군·구 이름 (예: 수원, 부산 해운대, 제주)" autocomplete="off"></label><ul class="list" id="regRes"></ul><p class="fine">전국 시·군·구를 검색해서 고를 수 있어요. 배출 요일은 공공데이터에 있는 지역만 나와요.</p>`,
+            `<h3>내 지역 선택</h3><button class="btn full" data-act="gps">현재 위치로 찾기</button><ul class="list">${S.db.regions.map((r) => `<li><button class="row" data-act="setRegion" data-id="${esc(r.id)}"><span class="dot" style="background:${r.id === S.user.regionId ? "var(--brand)" : "var(--line)"}"></span><span class="rn">${esc(r.name)}</span></button></li>`).join("")}</ul><label class="f" for="regQ">다른 지역 찾기<input id="regQ" placeholder="시·군·구·읍·면 이름 (예: 수원, 서천, 부림면)" autocomplete="off"></label><ul class="list" id="regRes"></ul><p class="fine">전국 시·군·구와 읍·면을 검색해서 고를 수 있어요. 배출 요일은 공공데이터에 있는 지역만 나와요.</p>`,
           );
         },
         regAdd(d) {
@@ -2609,7 +2622,15 @@
           ul.innerHTML = v
             ? regIndex()
                 .filter((x) => x.name.replace(/\s+/g, "").includes(v))
-                .slice(0, 12)
+                .sort((a, b) => {
+                  /* 이름이 검색어로 시작하는 것(읍·면 이름)을 먼저, 시·군·구는 그다음 */
+                  const k = (x) => {
+                    const n = x.name.split(" ").pop();
+                    return n.startsWith(v) ? 0 : n.includes(v) ? 1 : 2;
+                  };
+                  return k(a) - k(b);
+                })
+                .slice(0, 20)
                 .map(
                   (x) =>
                     `<li><button class="row" data-act="regAdd" data-v="${esc(x.name)}"><span class="rn">${esc(x.name)}</span></button></li>`,
@@ -2810,7 +2831,7 @@
         if (q) S.queue = q;
         if (!S.db.regions.some((r) => r.id === S.user.regionId))
           S.user.regionId = S.db.regions[0].id;
-        await loadRealPoints();
+        await Promise.all([loadRealPoints(), loadRegionList()]);
         if (sb) {
           /* 저장돼 있던 로그인 상태는 믿지 않고, Supabase 세션으로 다시 확인 */
           setGuest();
