@@ -1507,21 +1507,47 @@
         }
         if (CAM.mode === "bar") CAM.timer = setTimeout(camLoop, 250);
       }
-      function camShoot() {
+      /* 촬영: 일부 폰(삼성 인터넷 등)은 video를 canvas에 바로 그리면 깨진 회색 화면이 나와요.
+         그래서 ① ImageCapture로 실제 사진을 받고 ② 안 되면 ImageBitmap으로 ③ 마지막에 canvas로 시도해요. */
+      async function camShoot() {
         const v = $("#camVideo");
-        if (!v.videoWidth) return;
-        const c = document.createElement("canvas");
-        c.width = v.videoWidth;
-        c.height = v.videoHeight;
-        c.getContext("2d").drawImage(v, 0, 0);
-        c.toBlob(
-          (b) => {
-            closeCam();
-            if (b) handleImage(new File([b], "cam.jpg", { type: "image/jpeg" }));
-          },
-          "image/jpeg",
-          0.9,
-        );
+        if (!v.videoWidth || CAM.shooting) return;
+        CAM.shooting = true;
+        let blob = null;
+        const track = CAM.stream && CAM.stream.getVideoTracks()[0];
+        if (track && window.ImageCapture) {
+          try {
+            const ic = new ImageCapture(track);
+            blob = await ic.takePhoto();
+          } catch (e) {
+            blob = null;
+          }
+        }
+        if (!blob) {
+          try {
+            let src = v;
+            if (window.createImageBitmap) {
+              try {
+                src = await createImageBitmap(v);
+              } catch (e) {
+                src = v;
+              }
+            }
+            const w = src.width || v.videoWidth,
+              h = src.height || v.videoHeight;
+            const c = document.createElement("canvas");
+            c.width = w;
+            c.height = h;
+            c.getContext("2d").drawImage(src, 0, 0, w, h);
+            blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.9));
+          } catch (e) {
+            blob = null;
+          }
+        }
+        CAM.shooting = false;
+        closeCam();
+        if (blob) handleImage(new File([blob], "cam.jpg", { type: blob.type || "image/jpeg" }));
+        else toast("사진을 만들지 못했어요. 아래 '사진으로 찍기'를 써 보세요.");
       }
 
       /* ===== 뷰: 수거함 지도 ===== */
