@@ -62,6 +62,15 @@
       <div class="sheet" id="sheet"></div>
     </div>
     <div class="authScreen hidden" id="authScreen" role="dialog" aria-modal="true" aria-labelledby="authTitle"></div>
+    <div class="camScreen" id="camScreen" role="dialog" aria-modal="true" aria-label="카메라">
+      <video id="camVideo" playsinline muted autoplay></video>
+      <div class="camFrame bar" id="camFrame"></div>
+      <p class="camMsg" id="camMsg"></p>
+      <div class="camBtns">
+        <button class="btn ghost" data-act="camClose">닫기</button>
+        <button class="btn" id="camShoot" data-act="camShoot">촬영</button>
+      </div>
+    </div>
     <div id="toast" role="status"></div>
 
     <script>
@@ -665,37 +674,37 @@
       ];
       const BARCODE_SEED = [
         {
-          code: "8800000000011",
+          code: "8800000000015",
           product: "즉석밥 210g (데모)",
           material: "PP",
           itemId: "hetbahn",
         },
         {
-          code: "8800000000028",
+          code: "8800000000022",
           product: "생수 500ml (데모)",
           material: "PET",
           itemId: "pet",
         },
         {
-          code: "8800000000035",
+          code: "8800000000039",
           product: "탄산음료 250ml 캔 (데모)",
           material: "Can(알루미늄)",
           itemId: "can",
         },
         {
-          code: "8800000000042",
+          code: "8800000000046",
           product: "우유 1L 종이팩 (데모)",
           material: "Paper pack",
           itemId: "milk",
         },
         {
-          code: "8800000000059",
+          code: "8800000000053",
           product: "참치 통조림 150g (데모)",
           material: "Can(철)",
           itemId: "tuna",
         },
         {
-          code: "8800000000066",
+          code: "8800000000060",
           product: "소주 360ml (데모)",
           material: "Glass",
           itemId: "glass",
@@ -1025,13 +1034,24 @@
       function camPane() {
         return `<div class="card"><h3>쓰레기를 사진으로 찍어 보세요</h3><p class="sub" style="margin-top:4px">한 가지 품목이 화면 가운데 크게 나오면 더 정확해요.</p>
   <div class="preview">${S.scan.thumb ? `<img src="${S.scan.thumb}" alt="촬영한 사진">` : "<span>사진이 여기에 표시돼요</span>"}</div>
-  <div>${S.scan.busy ? '<span class="spin"></span> AI가 분석하는 중…' : S.scan.msg || ""}</div>
-  <label class="btn full">카메라로 촬영<input type="file" accept="image/*" capture="environment" hidden id="camIn"></label>
-  <label class="btn ghost full">앨범에서 선택<input type="file" accept="image/*" hidden id="camIn2"></label></div>`;
+  <div>${S.scan.busy ? '<span class="spin"></span> ' + esc(S.scan.stage || "AI가 분석하는 중…") : S.scan.msg || ""}</div>
+  ${scanCands()}
+  <button class="btn full" data-act="camPhoto">카메라 켜서 촬영</button>
+  <label class="btn ghost full">사진으로 찍기<input type="file" accept="image/*" capture="environment" hidden id="camIn"></label>
+  <label class="btn ghost full">앨범에서 선택<input type="file" accept="image/*" hidden id="camIn2"></label>
+  <p class="fine">사진은 이 기기 안에서만 분석하고 서버로 보내지 않아요. 정확도가 완벽하지 않아서 결과를 꼭 확인해 주세요.</p></div>`;
+      }
+      function scanCands() {
+        const c = S.scan.cands;
+        if (!c || !c.length) return "";
+        return `<div class="note"><b>AI 분석</b> 사진에서 “${esc(c[0].seen)}”(으)로 보여요. 맞는 품목을 눌러 주세요.</div>
+  <div class="chips mt">${c.map((x) => `<button class="chip" data-act="scanPick" data-id="${esc(x.id)}">${esc(item(x.id).name)}</button>`).join("")}</div>
+  <button class="btn sm ghost mt" data-act="scanNone">맞는 게 없어요</button>`;
       }
       function barPane() {
         return `<div class="card"><h3>바코드로 용기 재질 확인</h3><p class="sub" style="margin-top:4px">바코드를 촬영하거나 번호를 입력하세요.</p>
-  <label class="btn full">바코드 촬영<input type="file" accept="image/*" capture="environment" hidden id="barIn"></label>
+  <button class="btn full" data-act="camBar">카메라 켜서 바로 스캔</button>
+  <label class="btn ghost full">바코드 사진으로 찍기<input type="file" accept="image/*" capture="environment" hidden id="barIn"></label>
   <div class="searchbox mt"><input id="barNo" inputmode="numeric" placeholder="바코드 숫자 8~13자리" value="${esc(S.barNo)}"><button class="btn" data-act="barLookup">조회</button></div>
   ${S.barMsg ? `<div class="msg">${esc(S.barMsg)}</div>` : ""}
   <h3 class="sec">데모 바코드</h3><div class="chips">${S.db.barcodes
@@ -1041,7 +1061,7 @@
         `<button class="chip" data-act="barDemo" data-code="${esc(b.code)}">${esc(b.product)}</button>`,
     )
     .join("")}</div>
-  <p class="fine">데모용 번호예요. 실제 서비스에는 상품 정보 DB 연동이 필요해요.</p></div>`;
+  <p class="fine">데모용 번호예요. 실제 서비스에는 상품 정보 DB 연동이 필요해요. <a href="demo-barcodes.html" target="_blank" rel="noopener">스캔 연습용 바코드 보기</a></p></div>`;
       }
       function prep(file) {
         return new Promise((res, rej) => {
@@ -1065,42 +1085,6 @@
           img.src = url;
         });
       }
-      async function aiRecognize(b64) {
-        const list = S.db.items.map((i) => `${i.id}: ${i.name}`).join("\n");
-        const res = await fetch("https://api.anthropic.com/v1/messages", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            model: "claude-sonnet-4-6",
-            max_tokens: 1000,
-            system:
-              '당신은 한국 분리배출 품목 분류기입니다. 사진 속 주된 쓰레기 품목을 아래 목록에서 가장 가까운 하나로 고르세요. 목록에 맞는 것이 없으면 matched_id를 null로 하세요. 반드시 JSON 객체 하나만 출력하고 다른 글자나 마크다운은 쓰지 마세요. 형식: {"matched_id": 문자열 또는 null, "seen": "사진에서 본 품목 이름", "confidence": 0에서 1 사이 숫자, "reason": "한국어 한 문장"}\n\n목록:\n' +
-              list,
-            messages: [
-              {
-                role: "user",
-                content: [
-                  {
-                    type: "image",
-                    source: {
-                      type: "base64",
-                      media_type: "image/jpeg",
-                      data: b64,
-                    },
-                  },
-                  { type: "text", text: "이 쓰레기는 어떤 품목인가요?" },
-                ],
-              },
-            ],
-          }),
-        });
-        if (!res.ok) throw new Error("api " + res.status);
-        const data = await res.json();
-        const text = (data.content || [])
-          .map((c) => (c.type === "text" ? c.text : ""))
-          .join("");
-        return JSON.parse(text.replace(/```json|```/g, "").trim());
-      }
       function queueAdd(o) {
         if (
           o.type === "text" &&
@@ -1121,46 +1105,138 @@
         S.queue = S.queue.slice(0, 60);
         save();
       }
+      /* ===== 사진 인식: 기기 안에서 MobileNet(TensorFlow.js)으로 분석해요 (사진이 서버로 나가지 않아요) ===== */
+      const TFJS_SRC = "https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js";
+      const MOBILENET_SRC = "https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js";
+      const ZXING_SRC = "https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js";
+      const _scripts = {};
+      function loadScript(src) {
+        return (_scripts[src] =
+          _scripts[src] ||
+          new Promise((res, rej) => {
+            const el = document.createElement("script");
+            el.src = src;
+            el.onload = res;
+            el.onerror = () => {
+              delete _scripts[src];
+              rej(new Error("load " + src));
+            };
+            document.head.appendChild(el);
+          }));
+      }
+      /* ImageNet 분류 이름(첫 이름) → 앱 품목. 품목 id 여러 개면 후보로 같이 보여줘요 */
+      const IMG_RULES = [
+        [["water bottle", "pop bottle", "pill bottle", "water jug"], ["pet"], "물병·음료병"],
+        [["beer bottle", "wine bottle", "whiskey jug", "red wine", "beer glass", "goblet"], ["glass"], "유리병"],
+        [["milk can"], ["can"], "캔"],
+        [["hair spray"], ["gas"], "스프레이"],
+        [["cup", "coffee mug", "espresso", "eggnog"], ["cafecup", "papercup"], "컵"],
+        [["carton", "crate", "packet"], ["box"], "상자"],
+        [["plastic bag", "shower cap"], ["vinyl"], "비닐"],
+        [["book jacket", "comic book", "envelope", "binder", "menu"], ["book"], "책·종이"],
+        [["plate", "soup bowl", "mixing bowl", "tray", "pizza", "burrito", "cheeseburger", "hotdog", "carbonara", "potpie", "hot pot", "consomme", "meat loaf", "guacamole", "french loaf", "bagel", "pretzel", "trifle", "ice cream", "ice lolly", "chocolate sauce", "dough"], ["delivery", "leftover"], "음식 용기"],
+        [["lotion", "soap dispenser", "sunscreen", "perfume", "lipstick", "face powder"], ["cosmetic"], "화장품·세제 용기"],
+        [["hen", "cock", "drumstick"], ["chicken"], "닭"],
+        [["banana", "orange", "lemon", "pineapple", "strawberry", "granny smith", "pomegranate", "fig", "custard apple", "jackfruit", "cucumber", "bell pepper", "head cabbage", "broccoli", "cauliflower", "zucchini", "acorn squash", "butternut squash", "spaghetti squash", "artichoke", "mushroom", "ear", "cardoon"], ["peel"], "과일·채소"],
+        [["conch", "hermit crab", "king crab", "dungeness crab", "rock crab"], ["shell"], "껍데기"],
+        [["table lamp", "lampshade", "spotlight", "torch", "candle", "lens cap"], ["lamp"], "전등"],
+        [["jersey", "sweatshirt", "jean", "cardigan", "trench coat", "sock", "running shoe", "sandal", "loafer", "cowboy boot", "clog", "miniskirt", "poncho", "suit", "kimono", "pajama", "fur coat", "sarong", "cloak", "diaper", "bonnet", "cowboy hat", "sombrero", "swimming trunks", "bikini", "maillot", "velvet", "wool", "stole", "brassiere", "hoopskirt", "overskirt", "abaya", "academic gown"], ["cloth"], "옷·신발"],
+        [["cellular telephone", "ipod", "remote control", "hand-held computer", "laptop", "notebook", "desktop computer", "monitor", "screen", "television", "mouse", "computer keyboard", "hand blower", "toaster", "microwave", "electric fan", "iron", "vacuum", "radio", "digital clock", "digital watch", "wall clock", "analog clock", "joystick", "modem", "printer", "space heater", "washer", "refrigerator", "dishwasher", "stove", "polaroid camera", "reflex camera", "loudspeaker", "microphone", "cd player", "tape player", "cassette player", "power drill", "waffle iron", "hard disc", "projector", "stopwatch", "dial telephone", "pay-phone", "oscilloscope", "slide rule", "spatula"], ["appliance"], "전자제품"],
+        [["ballpoint", "fountain pen", "quill", "rubber eraser", "paintbrush", "pencil box", "pencil sharpener", "dishrag", "broom", "plunger", "ladle"], ["mixed"], "펜·솔·수세미"],
+        [["gasmask", "mask", "ski mask", "paper towel", "toilet tissue", "band aid"], ["mask"], "마스크·휴지"],
+      ];
+      /* 모델이 알려준 후보(이름+확률)를 앱 품목 후보로 바꿔요 */
+      function mapPreds(preds) {
+        const score = {},
+          seen = {};
+        (preds || []).forEach((p) => {
+          const nm = String(p.className || "").split(",")[0].trim().toLowerCase();
+          IMG_RULES.forEach(([names, ids, ko]) => {
+            if (!names.includes(nm)) return;
+            ids.forEach((id) => {
+              if (!item(id)) return;
+              score[id] = (score[id] || 0) + p.probability;
+              if (!seen[id] || p.probability > seen[id].p) seen[id] = { p: p.probability, ko };
+            });
+          });
+        });
+        const cands = Object.keys(score)
+          .filter((id) => score[id] >= 0.04)
+          .sort((a, b) => score[b] - score[a])
+          .slice(0, 3)
+          .map((id) => ({ id, score: score[id], seen: seen[id].ko }));
+        return { cands, top: preds && preds[0] ? preds[0].className : "" };
+      }
+      let MODEL_P;
+      function loadModel() {
+        if (!MODEL_P)
+          MODEL_P = (async () => {
+            await loadScript(TFJS_SRC);
+            await loadScript(MOBILENET_SRC);
+            /* 모델 파일 주소가 막혀 있을 수 있어서 여러 곳을 차례로 시도해요 */
+            const tries = [
+              { version: 2, alpha: 1.0 },
+              { version: 2, alpha: 1.0, modelUrl: "https://storage.googleapis.com/tfjs-models/savedmodel/mobilenet_v2_1.0_224/model.json" },
+              { version: 1, alpha: 1.0 },
+            ];
+            let err;
+            for (const o of tries) {
+              try {
+                return await window.mobilenet.load(o);
+              } catch (e) {
+                err = e;
+              }
+            }
+            throw err;
+          })().catch((e) => {
+            MODEL_P = null;
+            throw e;
+          });
+        return MODEL_P;
+      }
+      function loadImg(src) {
+        return new Promise((res, rej) => {
+          const im = new Image();
+          im.onload = () => res(im);
+          im.onerror = rej;
+          im.src = src;
+        });
+      }
       async function handleImage(file) {
         if (!file) return;
-        S.scan = { busy: true, thumb: null, msg: "" };
+        S.scan = { busy: true, thumb: null, msg: "", stage: "사진을 읽는 중…" };
         render();
         let p;
         try {
           p = await prep(file);
         } catch (e) {
-          S.scan = {
-            busy: false,
-            thumb: null,
-            msg: "사진을 읽지 못했어요. 다른 사진을 선택해 주세요.",
-          };
+          S.scan = { busy: false, thumb: null, msg: "사진을 읽지 못했어요. 다른 사진을 선택해 주세요." };
           render();
           return;
         }
         S.scan.thumb = p.thumb;
+        S.scan.stage = MODEL_P ? "분석하는 중…" : "AI 모델을 불러오는 중… (처음 한 번만, 몇 초 걸려요)";
         render();
         try {
-          const r = await aiRecognize(p.b64),
-            it = r.matched_id && item(r.matched_id);
-          if (it && r.confidence >= 0.5) {
-            if (r.confidence < 0.75)
-              queueAdd({ type: "image", text: r.seen || "", thumb: p.thumb });
-            S.scan = { busy: false, thumb: p.thumb, msg: "" };
-            S.detail = { id: it.id, source: "ai", meta: r, from: "scan" };
-            S.tab = "search";
-          } else {
-            queueAdd({ type: "image", text: r.seen || "", thumb: p.thumb });
+          const model = await loadModel();
+          S.scan.stage = "분석하는 중…";
+          render();
+          const img = await loadImg("data:image/jpeg;base64," + p.b64);
+          const r = mapPreds(await model.classify(img, 10));
+          if (r.cands.length) S.scan = { busy: false, thumb: p.thumb, msg: "", cands: r.cands, top: r.top };
+          else {
+            queueAdd({ type: "image", text: r.top || "", thumb: p.thumb });
             S.scan = {
               busy: false,
               thumb: p.thumb,
-              msg: '<div class="msg">품목을 확실히 알아보지 못했어요. 관리자 레이블링 대기열에 저장했어요.<br><button class="btn sm ghost mt" data-act="tab" data-tab="search">이름으로 검색하기</button></div>',
+              msg: '<div class="msg">품목을 알아보지 못했어요. 관리자 레이블링 대기열에 저장했어요.<br><button class="btn sm ghost mt" data-act="tab" data-tab="search">이름으로 검색하기</button></div>',
             };
           }
         } catch (e) {
           S.scan = {
             busy: false,
             thumb: p.thumb,
-            msg: '<div class="msg">AI 인식에 실패했어요. 네트워크를 확인하거나 이름으로 검색해 주세요.<br><button class="btn sm ghost mt" data-act="tab" data-tab="search">이름으로 검색하기</button></div>',
+            msg: '<div class="msg">AI 모델을 불러오지 못했어요. 인터넷 연결을 확인하거나 이름으로 검색해 주세요.<br><button class="btn sm ghost mt" data-act="tab" data-tab="search">이름으로 검색하기</button></div>',
           };
         }
         render();
@@ -1187,29 +1263,166 @@
         }
         render();
       }
+      /* ===== 바코드 읽기: 브라우저 기능(BarcodeDetector)이 있으면 쓰고, 없으면 ZXing 라이브러리 ===== */
+      let BAR_DET = null,
+        ZX_READER = null,
+        ZX_CV = null;
+      async function barDetector() {
+        if (BAR_DET !== null) return BAR_DET;
+        BAR_DET = false;
+        try {
+          if ("BarcodeDetector" in window) {
+            const f = await BarcodeDetector.getSupportedFormats();
+            if (f.includes("ean_13")) BAR_DET = new BarcodeDetector({ formats: ["ean_13", "ean_8", "upc_a", "upc_e"] });
+          }
+        } catch (e) {}
+        return BAR_DET;
+      }
+      async function zxReader() {
+        if (!ZX_READER) {
+          try {
+            await loadScript(ZXING_SRC);
+          } catch (e) {
+            e.loadFail = true;
+            throw e;
+          }
+          const Z = window.ZXing,
+            h = new Map();
+          h.set(Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.EAN_8, Z.BarcodeFormat.UPC_A, Z.BarcodeFormat.UPC_E]);
+          h.set(Z.DecodeHintType.TRY_HARDER, true);
+          ZX_READER = new Z.MultiFormatReader();
+          ZX_READER.setHints(h);
+        }
+        return ZX_READER;
+      }
+      /* 영상(video)이나 이미지에서 바코드 숫자를 읽어요. 못 찾으면 null */
+      async function readBarcode(src, w, h) {
+        const det = await barDetector();
+        if (det) {
+          try {
+            const r = await det.detect(src);
+            return r.length ? r[0].rawValue : null;
+          } catch (e) {
+            return null;
+          }
+        }
+        const reader = await zxReader(),
+          sc = Math.min(1, 1000 / Math.max(w, h));
+        ZX_CV = ZX_CV || document.createElement("canvas");
+        ZX_CV.width = Math.round(w * sc);
+        ZX_CV.height = Math.round(h * sc);
+        ZX_CV.getContext("2d", { willReadFrequently: true }).drawImage(src, 0, 0, ZX_CV.width, ZX_CV.height);
+        const Z = window.ZXing;
+        try {
+          const bmp = new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(ZX_CV)));
+          return reader.decodeWithState(bmp).getText();
+        } catch (e) {
+          return null;
+        }
+      }
       async function barFromPhoto(file) {
         if (!file) return;
-        if (!("BarcodeDetector" in window)) {
-          S.barMsg =
-            "이 브라우저는 사진으로 바코드를 읽지 못해요. 번호를 직접 입력해 주세요.";
-          render();
-          return;
-        }
         try {
-          const det = new BarcodeDetector({
-              formats: ["ean_13", "ean_8", "upc_a", "upc_e"],
-            }),
-            bmp = await createImageBitmap(file),
-            r = await det.detect(bmp);
-          if (r.length) lookupBarcode(r[0].rawValue);
+          const bmp = await createImageBitmap(file),
+            code = await readBarcode(bmp, bmp.width, bmp.height);
+          if (code) lookupBarcode(code);
           else {
             S.barMsg = "바코드를 찾지 못했어요. 더 가까이서 다시 찍어 주세요.";
             render();
           }
         } catch (e) {
-          S.barMsg = "바코드 인식에 실패했어요. 번호를 직접 입력해 주세요.";
+          S.barMsg = e && e.loadFail ? "바코드 인식기를 불러오지 못했어요. 번호를 직접 입력해 주세요." : "바코드 인식에 실패했어요. 번호를 직접 입력해 주세요.";
           render();
         }
+      }
+
+      /* ===== 카메라 화면: 바코드는 비추면 자동으로, 사진 인식은 촬영 버튼으로 ===== */
+      const CAM = { stream: null, mode: null, timer: 0 };
+      function camErrText(e) {
+        const n = e && e.name;
+        if (n === "NotAllowedError" || n === "SecurityError") return "카메라 권한이 막혀 있어요. 주소창의 카메라 아이콘에서 허용해 주세요.";
+        if (n === "NotFoundError" || n === "OverconstrainedError") return "카메라를 찾지 못했어요. 아래 '사진으로 찍기'를 써 보세요.";
+        if (n === "NotReadableError") return "다른 앱이 카메라를 쓰고 있어요. 닫고 다시 시도해 주세요.";
+        return "카메라를 켜지 못했어요. 아래 '사진으로 찍기'를 써 보세요.";
+      }
+      async function openCam(mode) {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          toast("이 주소에서는 카메라를 켤 수 없어요. 아래 '사진으로 찍기'를 써 보세요.");
+          return;
+        }
+        closeCam();
+        const box = $("#camScreen");
+        box.classList.add("on");
+        $("#camShoot").style.display = mode === "photo" ? "" : "none";
+        $("#camFrame").className = "camFrame " + (mode === "bar" ? "bar" : "ph");
+        $("#camMsg").textContent = mode === "bar" ? "바코드를 네모 안에 맞춰 주세요 (자동으로 읽어요)" : "품목이 가운데 오게 맞추고 촬영을 누르세요";
+        try {
+          CAM.stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+            audio: false,
+          });
+        } catch (e) {
+          closeCam();
+          toast(camErrText(e));
+          return;
+        }
+        const v = $("#camVideo");
+        v.srcObject = CAM.stream;
+        try {
+          await v.play();
+        } catch (e) {}
+        CAM.mode = mode;
+        if (mode === "bar") camLoop();
+      }
+      function closeCam() {
+        clearTimeout(CAM.timer);
+        CAM.mode = null;
+        if (CAM.stream) {
+          CAM.stream.getTracks().forEach((t) => t.stop());
+          CAM.stream = null;
+        }
+        const v = $("#camVideo");
+        if (v) v.srcObject = null;
+        const box = $("#camScreen");
+        if (box) box.classList.remove("on");
+      }
+      async function camLoop() {
+        if (CAM.mode !== "bar") return;
+        const v = $("#camVideo");
+        if (v.videoWidth) {
+          try {
+            const code = await readBarcode(v, v.videoWidth, v.videoHeight);
+            if (code && CAM.mode === "bar") {
+              closeCam();
+              lookupBarcode(code);
+              return;
+            }
+          } catch (e) {
+            if (e && e.loadFail) {
+              closeCam();
+              S.barMsg = "바코드 인식기를 불러오지 못했어요. 번호를 직접 입력해 주세요.";
+              render();
+              return;
+            }
+          }
+        }
+        if (CAM.mode === "bar") CAM.timer = setTimeout(camLoop, 250);
+      }
+      function camShoot() {
+        const v = $("#camVideo");
+        if (!v.videoWidth) return;
+        const c = document.createElement("canvas");
+        c.width = v.videoWidth;
+        c.height = v.videoHeight;
+        c.getContext("2d").drawImage(v, 0, 0);
+        c.toBlob(
+          (b) => {
+            closeCam();
+            if (b) handleImage(new File([b], "cam.jpg", { type: "image/jpeg" }));
+          },
+          "image/jpeg",
+          0.9,
+        );
       }
 
       /* ===== 뷰: 수거함 지도 ===== */
@@ -2296,6 +2509,7 @@
           A.gps();
         },
         scanMode(d) {
+          closeCam();
           S.scanMode = d.m;
           render();
         },
@@ -2304,6 +2518,34 @@
         },
         barDemo(d) {
           lookupBarcode(d.code);
+        },
+        camBar() {
+          openCam("bar");
+        },
+        camPhoto() {
+          openCam("photo");
+        },
+        camShoot() {
+          camShoot();
+        },
+        camClose() {
+          closeCam();
+        },
+        scanPick(d) {
+          const c = (S.scan.cands || []).find((x) => x.id === d.id) || { score: 0, seen: "" };
+          S.detail = { id: d.id, source: "ai", meta: { seen: c.seen, confidence: c.score }, from: "scan" };
+          S.scan = { busy: false, thumb: null, msg: "" };
+          S.tab = "search";
+          render();
+        },
+        scanNone() {
+          queueAdd({ type: "image", text: S.scan.top || "", thumb: S.scan.thumb });
+          S.scan = {
+            busy: false,
+            thumb: S.scan.thumb,
+            msg: '<div class="msg">관리자 레이블링 대기열에 저장했어요. 이름으로 검색해 보세요.<br><button class="btn sm ghost mt" data-act="tab" data-tab="search">이름으로 검색하기</button></div>',
+          };
+          render();
         },
         mapFilter(d) {
           S.mapFilter = d.v;
@@ -2639,7 +2881,11 @@
             : "";
         }
       });
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) closeCam();
+      });
       document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") closeCam();
         if (e.key === "Enter") {
           if (e.target.id === "q") {
             e.preventDefault();
@@ -2827,6 +3073,16 @@
         S.db = db && db.items && db.regions ? db : seedDB();
         if (!S.db.points) S.db.points = seedDB().points;
         if (!S.db.barcodes) S.db.barcodes = BARCODE_SEED.map((b) => ({ ...b }));
+        /* 예전 데모 바코드(검산 숫자가 틀려서 실제 바코드로 못 만드는 번호)를 새 번호로 바꿔요 */
+        {
+          const OLD = ["8800000000011", "8800000000028", "8800000000035", "8800000000042", "8800000000059", "8800000000066"];
+          if (S.db.barcodes.some((b) => OLD.includes(b.code))) {
+            S.db.barcodes = S.db.barcodes.filter((b) => !OLD.includes(b.code));
+            BARCODE_SEED.forEach((b) => {
+              if (!S.db.barcodes.some((x) => x.code === b.code)) S.db.barcodes.unshift({ ...b });
+            });
+          }
+        }
         if (user) Object.assign(S.user, user);
         if (q) S.queue = q;
         if (!S.db.regions.some((r) => r.id === S.user.regionId))

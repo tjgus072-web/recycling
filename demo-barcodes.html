@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>바른분리 · 스캔 연습용 바코드</title>
+<style>
+  :root{--bg:#eaf1ed;--paper:#fff;--ink:#12302b;--sub:#587069;--line:#d2ded7;--brand:#12784f}
+  *{box-sizing:border-box}
+  body{margin:0;padding:20px 16px 40px;background:var(--bg);color:var(--ink);font-family:system-ui,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;line-height:1.55}
+  main{max-width:60rem;margin:0 auto}
+  h1{font-size:1.4rem;margin:0 0 6px}
+  p{margin:0 0 14px;color:var(--sub)}
+  a.back{display:inline-block;margin-bottom:12px;color:var(--brand);font-weight:700;text-decoration:none}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(15rem,1fr));gap:14px}
+  figure{margin:0;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:14px;text-align:center}
+  figure img{width:100%;height:auto;display:block;background:#fff}
+  figcaption{margin-top:8px;font-weight:700}
+  figcaption small{display:block;color:var(--sub);font-weight:400}
+  @media print{body{background:#fff}a.back{display:none}}
+</style>
+</head>
+<body>
+<main>
+  <a class="back" href="./">‹ 앱으로 돌아가기</a>
+  <h1>스캔 연습용 바코드</h1>
+  <p>이 화면을 PC나 다른 폰에 띄우고, 앱의 <b>스캔 → 바코드 → 카메라 켜서 바로 스캔</b>으로 비춰 보세요. 앱에 등록된 데모 상품이라 용기 재질과 배출 방법이 바로 나와요. (인쇄해서 써도 돼요)</p>
+  <div class="grid">
+    <figure><img src="demo-barcodes/hetbahn.png" alt="바코드 8800000000015"><figcaption>즉석밥 210g<small>8800000000015</small></figcaption></figure>
+    <figure><img src="demo-barcodes/pet.png" alt="바코드 8800000000022"><figcaption>생수 500ml<small>8800000000022</small></figcaption></figure>
+    <figure><img src="demo-barcodes/can.png" alt="바코드 8800000000039"><figcaption>탄산음료 250ml 캔<small>8800000000039</small></figcaption></figure>
+    <figure><img src="demo-barcodes/milk.png" alt="바코드 8800000000046"><figcaption>우유 1L 종이팩<small>8800000000046</small></figcaption></figure>
+    <figure><img src="demo-barcodes/tuna.png" alt="바코드 8800000000053"><figcaption>참치 통조림 150g<small>8800000000053</small></figcaption></figure>
+    <figure><img src="demo-barcodes/glass.png" alt="바코드 8800000000060"><figcaption>소주 360ml<small>8800000000060</small></figcaption></figure>
+  </div>
+  <p style="margin-top:18px">등록되지 않은 실제 상품 바코드를 비추면 "관리자 대기열"에 쌓이고, 관리자가 품목을 정해 주면 다음부터 인식돼요.</p>
+</main>
+</body>
+</html>
