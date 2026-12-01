@@ -1133,8 +1133,7 @@
   <div class="preview">${S.scan.thumb ? `<img src="${S.scan.thumb}" alt="촬영한 사진">` : "<span>사진이 여기에 표시돼요</span>"}</div>
   <div>${S.scan.busy ? '<span class="spin"></span> ' + esc(S.scan.stage || "AI가 분석하는 중…") : S.scan.msg || ""}</div>
   ${scanCands()}
-  <button class="btn full" data-act="camPhoto">카메라 켜서 촬영</button>
-  <label class="btn ghost full">사진으로 찍기<input type="file" accept="image/*" capture="environment" hidden id="camIn"></label>
+  <label class="btn full">카메라로 사진 찍기<input type="file" accept="image/*" capture="environment" hidden id="camIn"></label>
   <label class="btn ghost full">앨범에서 선택<input type="file" accept="image/*" hidden id="camIn2"></label>
   <p class="fine">사진은 이 기기 안에서만 분석하고 서버로 보내지 않아요. 정확도가 완벽하지 않아서 결과를 꼭 확인해 주세요.</p></div>`;
       }
