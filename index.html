@@ -286,7 +286,7 @@
         [
           "papercup",
           "종이컵",
-          ["일회용 종이컵", "카페컵", "커피컵"],
+          ["일회용 종이컵", "카페컵", "커피컵", "종이잔"],
           "recycle",
           "Paper cup",
           [
@@ -303,7 +303,7 @@
         [
           "milk",
           "우유팩·종이팩",
-          ["우유팩", "두유팩", "멸균팩", "주스팩"],
+          ["우유팩", "두유팩", "멸균팩", "주스팩", "종이팩"],
           "recycle",
           "Paper pack",
           [
@@ -542,7 +542,7 @@
         [
           "appliance",
           "소형 가전",
-          ["선풍기", "드라이기", "전기포트", "휴대폰", "충전기", "노트북"],
+          ["선풍기", "드라이기", "전기포트", "휴대폰", "충전기", "노트북", "마우스", "키보드", "이어폰", "헤드폰", "리모컨", "공유기", "계산기", "헤어드라이어", "다리미", "믹서기", "토스터", "에어프라이어", "전기밥솥", "청소기"],
           "special",
           "E-waste",
           [
@@ -594,6 +594,41 @@
           ],
           ["물티슈는 변기에 버리면 안 돼요"],
           "",
+        ],
+        [
+          "knife",
+          "칼·가위",
+          ["칼", "식칼", "과도", "가위", "커터칼", "칼날", "면도날", "도루코", "회칼", "부엌칼"],
+          "general",
+          "Metal blade",
+          [
+            "날 부분을 신문지나 두꺼운 종이로 여러 겹 감싸기",
+            "테이프로 단단히 붙이고 겉에 '칼날 주의'라고 적기",
+            "종량제 봉투에 넣어 일반쓰레기로 배출하기",
+          ],
+          [
+            "맨날이 보이면 환경미화원이 다쳐요. 꼭 감싸 주세요",
+            "불연성 마대나 고철 배출을 따로 정한 지자체가 있어요",
+          ],
+          "t",
+        ],
+        [
+          "furniture",
+          "가구 (의자·소파 등)",
+          ["의자", "소파", "책상", "침대", "매트리스", "옷장", "서랍장", "책장", "식탁", "테이블", "가구", "대형폐기물", "장롱", "화장대", "신발장"],
+          "special",
+          "Bulky waste",
+          [
+            "시·군·구 홈페이지나 주민센터에서 품목과 크기를 골라 대형폐기물 배출 신고하기",
+            "수수료를 내고 받은 배출 스티커(신고필증)를 눈에 띄게 붙이기",
+            "신고한 날 아침까지 지정된 장소(집 앞·아파트 지정 장소)에 내놓기",
+          ],
+          [
+            "수수료와 신고 방법은 지자체마다 달라요",
+            "스티커 없이 내놓으면 과태료가 나올 수 있어요",
+            "쓸 만한 가구는 중고 나눔이나 무상수거 서비스를 먼저 알아보세요",
+          ],
+          "t",
         ],
       ];
       const mkSched = (r, g, f, t) => ({
@@ -710,20 +745,21 @@
           itemId: "glass",
         },
       ];
+      function seedItem([id, name, aliases, cat, material, steps, warns, fl]) {
+        return {
+          id,
+          name,
+          aliases: [...aliases],
+          cat,
+          material,
+          steps,
+          warns,
+          tricky: fl.includes("t"),
+          alt: fl.includes("a"),
+        };
+      }
       function seedDB() {
-        const items = ITEM_SEED.map(
-          ([id, name, aliases, cat, material, steps, warns, fl]) => ({
-            id,
-            name,
-            aliases,
-            cat,
-            material,
-            steps,
-            warns,
-            tricky: fl.includes("t"),
-            alt: fl.includes("a"),
-          }),
-        );
+        const items = ITEM_SEED.map(seedItem);
         const offs = [
           [0.004, 0.003],
           [-0.003, 0.006],
@@ -979,6 +1015,8 @@
       }
       function schedHtml(it) {
         const r = region();
+        if (it.id === "furniture")
+          return `<div class="card"><h3>${esc(r.name)} 배출 안내</h3><p class="sub" style="margin-top:4px">대형폐기물은 요일이 아니라 <b>신고 후 스티커</b>를 붙여서 내놔요. 지자체 홈페이지나 주민센터에서 신고하세요.</p></div>`;
         if (it.cat === "special")
           return `<div class="card"><h3>${esc(r.name)} 배출 안내</h3><p class="sub" style="margin-top:4px">정해진 요일 없이 전용 수거함을 이용해요.</p><button class="btn ghost full" data-act="tab" data-tab="map">가까운 수거함 보기</button></div>`;
         const s = r.sched[it.cat];
@@ -1144,6 +1182,8 @@
         [["cellular telephone", "ipod", "remote control", "hand-held computer", "laptop", "notebook", "desktop computer", "monitor", "screen", "television", "mouse", "computer keyboard", "hand blower", "toaster", "microwave", "electric fan", "iron", "vacuum", "radio", "digital clock", "digital watch", "wall clock", "analog clock", "joystick", "modem", "printer", "space heater", "washer", "refrigerator", "dishwasher", "stove", "polaroid camera", "reflex camera", "loudspeaker", "microphone", "cd player", "tape player", "cassette player", "power drill", "waffle iron", "hard disc", "projector", "stopwatch", "dial telephone", "pay-phone", "oscilloscope", "slide rule", "spatula"], ["appliance"], "전자제품"],
         [["ballpoint", "fountain pen", "quill", "rubber eraser", "paintbrush", "pencil box", "pencil sharpener", "dishrag", "broom", "plunger", "ladle"], ["mixed"], "펜·솔·수세미"],
         [["gasmask", "mask", "ski mask", "paper towel", "toilet tissue", "band aid"], ["mask"], "마스크·휴지"],
+        [["cleaver", "letter opener"], ["knife"], "칼"],
+        [["rocking chair", "folding chair", "barber chair", "throne", "studio couch", "four-poster", "wardrobe", "chiffonier", "bookcase", "desk", "dining table", "file", "crib", "cradle", "entertainment center", "park bench", "chest", "pool table"], ["furniture"], "가구"],
       ];
       /* 모델이 알려준 후보(이름+확률)를 앱 품목 후보로 바꿔요 */
       function mapPreds(preds) {
@@ -3073,6 +3113,16 @@
         S.db = db && db.items && db.regions ? db : seedDB();
         if (!S.db.points) S.db.points = seedDB().points;
         if (!S.db.barcodes) S.db.barcodes = BARCODE_SEED.map((b) => ({ ...b }));
+        /* 새로 생긴 품목과 별칭을 이미 저장된 목록에도 합쳐요 (관리자가 고친 내용은 그대로 둬요) */
+        if ((S.db.seedV || 0) < 2) {
+          ITEM_SEED.forEach((row) => {
+            const ex = S.db.items.find((i) => i.id === row[0]);
+            if (!ex) S.db.items.push(seedItem(row));
+            else row[2].forEach((a) => !ex.aliases.includes(a) && ex.aliases.push(a));
+          });
+          S.db.seedV = 2;
+          save();
+        }
         /* 예전 데모 바코드(검산 숫자가 틀려서 실제 바코드로 못 만드는 번호)를 새 번호로 바꿔요 */
         {
           const OLD = ["8800000000011", "8800000000028", "8800000000035", "8800000000042", "8800000000059", "8800000000066"];
