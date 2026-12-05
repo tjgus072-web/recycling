@@ -208,6 +208,40 @@
           "ta",
         ],
         [
+          "ramen_paper",
+          "컵라면 용기 (종이)",
+          ["컵라면", "라면 용기", "라면용기", "컵라면 용기", "종이 컵라면", "컵누들", "종이 라면 그릇", "라면 그릇"],
+          "general",
+          "Paper(PE 코팅)",
+          [
+            "남은 국물과 건더기를 비우기",
+            "뚜껑(비닐·알루미늄)과 스티커를 떼어 따로 버리기",
+            "종량제봉투에 담아 일반쓰레기로 배출하기",
+          ],
+          [
+            "안쪽이 비닐(PE)로 코팅돼 있어 종이로는 재활용되지 않아요",
+            "깨끗이 헹군 종이컵류를 종이류로 받는 지자체도 있어요. 우리 동네 기준을 확인하세요",
+          ],
+          "t",
+        ],
+        [
+          "ramen_plastic",
+          "컵라면 용기 (플라스틱·스티로폼)",
+          ["컵라면", "라면 용기", "라면용기", "컵라면 용기", "사발면", "육개장 사발면", "스티로폼 컵라면", "플라스틱 컵라면", "라면 그릇"],
+          "recycle",
+          "PP·PS / 발포 스티로폼",
+          [
+            "남은 국물을 비우고 기름기가 없어질 때까지 헹구기",
+            "뚜껑·비닐·스티커를 떼기",
+            "바닥의 재질 표시를 확인해 PP·PS는 플라스틱류, 흰 발포 스티로폼은 스티로폼류로 배출하기",
+          ],
+          [
+            "국물·기름 얼룩이 지워지지 않으면 일반쓰레기예요",
+            "컵라면 스티로폼 용기를 종량제봉투로 안내하는 곳도 있어요. 우리 동네 기준을 확인하세요",
+          ],
+          "ta",
+        ],
+        [
           "can",
           "음료수 캔",
           ["알루미늄캔", "콜라캔", "맥주캔", "캔"],
@@ -1142,6 +1176,7 @@
         if (!c || !c.length) return "";
         return `<div class="note"><b>AI 분석</b> 사진에서 “${esc(c[0].seen)}”(으)로 보여요. 맞는 품목을 눌러 주세요.</div>
   <div class="chips mt">${c.map((x) => `<button class="chip" data-act="scanPick" data-id="${esc(x.id)}">${esc(item(x.id).name)}</button>`).join("")}</div>
+  ${c.some((x) => x.id.startsWith("ramen_")) ? `<div class="note mt"><b>종이일까, 플라스틱일까?</b> 사진만으로는 재질을 구분하기 어려워요. 용기를 보고 골라 주세요.<br>· <b>종이</b>: 겉면이 인쇄된 종이 질감이고 입구가 둥글게 말려 있어요. 바닥에 “종이” 표시가 있어요.<br>· <b>플라스틱·스티로폼</b>: 표면이 매끈하거나 흰 알갱이 질감이에요. 바닥에 PP·PS 표시가 있어요.</div>` : ""}
   <button class="btn sm ghost mt" data-act="scanNone">맞는 게 없어요</button>`;
       }
       function barPane() {
@@ -1227,6 +1262,7 @@
         [["milk can"], ["pet", "milk"], "우유 용기"],
         [["hair spray"], ["gas"], "스프레이"],
         [["cup", "coffee mug", "espresso", "eggnog"], ["cafecup", "papercup"], "컵"],
+        [["soup bowl", "mixing bowl", "cup", "bucket"], ["ramen_paper", "ramen_plastic"], "컵라면 용기"],
         [["carton", "crate", "packet"], ["box"], "상자"],
         [["plastic bag", "shower cap"], ["vinyl"], "비닐"],
         [["book jacket", "comic book", "envelope", "binder", "menu"], ["book"], "책·종이"],
@@ -1261,8 +1297,17 @@
         const cands = Object.keys(score)
           .filter((id) => score[id] >= 0.04)
           .sort((a, b) => score[b] - score[a])
-          .slice(0, 3)
+          .slice(0, 4)
           .map((id) => ({ id, score: score[id], seen: seen[id].ko }));
+        /* 컵라면 용기는 사진만으로 종이/플라스틱을 가르기 어려워서 두 가지를 같이 보여줘요 */
+        const rm = cands.find((c) => c.id.startsWith("ramen_"));
+        if (rm) {
+          ["ramen_paper", "ramen_plastic"].forEach((id) => {
+            if (!cands.some((c) => c.id === id) && item(id)) cands.push({ id, score: rm.score, seen: rm.seen });
+          });
+          cands.sort((a, b) => b.score - a.score);
+          cands.splice(4);
+        }
         return { cands, top: preds && preds[0] ? preds[0].className : "" };
       }
       let MODEL_P;
@@ -3210,13 +3255,13 @@
         if (!S.db.points) S.db.points = seedDB().points;
         if (!S.db.barcodes) S.db.barcodes = BARCODE_SEED.map((b) => ({ ...b }));
         /* 새로 생긴 품목과 별칭을 이미 저장된 목록에도 합쳐요 (관리자가 고친 내용은 그대로 둬요) */
-        if ((S.db.seedV || 0) < 3) {
+        if ((S.db.seedV || 0) < 4) {
           ITEM_SEED.forEach((row) => {
             const ex = S.db.items.find((i) => i.id === row[0]);
             if (!ex) S.db.items.push(seedItem(row));
             else row[2].forEach((a) => !ex.aliases.includes(a) && ex.aliases.push(a));
           });
-          S.db.seedV = 3;
+          S.db.seedV = 4;
           save();
         }
         /* 예전 데모 바코드(검산 숫자가 틀려서 실제 바코드로 못 만드는 번호)를 새 번호로 바꿔요 */
